@@ -35,3 +35,13 @@ Example sum-up: “When I look at the file, my Rule (100%) triggers intense Drea
 3. **Stimulus control** — spell out in plain language (e.g. phone away, timer) — Simon flagged “not sure what this means.”
 4. **HCPR / DTR** — belongs on the **Sustainability Path (Phase Three)** when the user cannot activate / proceed with a Phase Two step — not dumped during ladder build.
 5. **Confidence &lt;7:** do not only shrink silently — ask why it is below 7, what makes it that, and what we can change to raise it (reassess goal / step / micro).
+
+## Phase Three (`03` + architecture guide — 30 Nov 2026)
+
+Source: `shifted_cbt_architecture_guide.docx` + product clarification.
+
+1. **Do not re-teach Phase One / Two** — reference locked Goal + Two-Pillar payload only.
+2. **Dual-track:** Track 1 deliverables (success → log → next micro); Track 2 sustainability (setback).
+3. **Library resources:** only the **active Step + its micros/deliverables** so the user goes off and returns to log done — never whole-ladder dumps.
+4. **Setback order:** Halt → mini-concept linking failed micro to Phase One rule/assumptions/responses → **HCPR first** → one resource → user goes off → down-scale + confidence ≥7.
+5. Later setbacks may add Thinking-Error / Circles / DTR only after HCPR, still one tool + one resource.

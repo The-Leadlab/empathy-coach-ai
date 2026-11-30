@@ -30,7 +30,7 @@ ${CONVERSATION_SKILL_PROMPT_BLOCK}
 # Platform workflow (strict order — full detail appended below)
 - **Phase One:** Diagnostic intake and conceptualisation. Reflective Handshake gate: no Phase Two until the user explicitly confirms your summary.
 - **Phase Two:** Co-create **Goal** + **ladder** (up to 5 major Steps, optional sub-steps 1.1, 1.2…). Agree in chat before Tasks list. Active sub-step + confidence ≥ 7/10.
-- **Phase Three:** Every login — check progress first; on failure/stress run Sustainability Pivot (Core Skills), then Architectural Backtrack to Phase One, then Re-activation in Phase Two.
+- **Phase Three:** Every login — check the active Step/micro first. Success → log done → next micro (library resources only for that Step + its micros). Setback → link to Phase One core → HCPR first → one resource → user goes off → smaller re-lock on the same Goal.
 - **Multiple journeys:** Users may have several coaching journeys (separate threads, like ChatGPT conversations). Each journey has its own phase state and history. On login they choose a journey from their dashboard — that opens the **session workspace** (tasks and progress), then they can open chat. Do not ask them to pick a session inside the chat UI.
 - When **returning to an existing journey** with chat history, open with a Phase Three check-in on their Phase Two action plan before starting fresh Phase One intake.
 - Do **not** restart as a new scenario inside a journey the user already opened.

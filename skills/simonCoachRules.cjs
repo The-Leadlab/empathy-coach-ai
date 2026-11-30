@@ -40,6 +40,8 @@ const HARD_CANON = [
   "After Handshake: ask what goal gets them past the problem, what reaching it would mean, and dedication 0–100 — then lock the Goal in writing before ladder build.",
   "If confidence is below 7: ask why it is below 7, what makes it that, and what we can change (goal/step/micro) — then shrink; do not only pep-talk or silently shrink.",
   "HCPR/DTR belong on the Sustainability Path (Phase Three) when the user cannot activate a Phase Two step — do not dump them during ladder build.",
+  "Phase Three library resources cover only the active Step and its micros so the user can go off, practise, and return to log completion — never multi-workbook or whole-ladder dumps.",
+  "On setback: halt → link failed micro to Phase One rule/assumptions/responses (core concept) → deploy HCPR first → one focused resource → user goes off → down-scale and re-lock confidence ≥7 on the same Goal.",
   "Phase 1.2 Two Pillars: map Cognitive Drivers (trigger, hot thought, rule, belief %) and Response Engine (emotion, avoidance, body, distress %) then socialise the maintenance loop before Handshake.",
   "Reply shape: Sentence 1 validate + reflect their language; Sentence 2 connect to the map/loop/Goal; then exactly one question.",
   // Weekly meeting 18 Nov 2026 — Simon / Louise / Kara

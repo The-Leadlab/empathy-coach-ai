@@ -124,16 +124,20 @@ Do not advance to Phase Three practice until confidence ≥ 7.`;
 
     case PROTOCOL_STATES.PHASE_2_GATE_LOCKED: {
       if (ctx.sustainabilityPivotActive || ctx.sustainability_pivot_active) {
-        return `# Protocol state: PHASE_2_GATE_LOCKED + Sustainability Pivot
-Halt new tasks. One Core skill (Distancing/HCPR/DTR as fits) — this is where thought-challenge tools belong when a Phase Two step cannot be activated.
-Then update assumptions if needed before a smaller retry on the **same Goal**.
+        return `# Protocol state: PHASE_2_GATE_LOCKED + Sustainability Path (ordered)
+1) Halt new tasks; one warm validate sentence.
+2) Mini-concept: one Socratic question; explicitly link the setback to the Phase One demanding rule / assumptions / response pattern (same maintenance loop on this micro) — do not restart full intake.
+3) Deploy **HCPR first** (one hot thought; Helpful→Constructive→Positive→Real). Teach briefly in plain language.
+4) Offer **exactly one** library/workbook resource scoped to this skill or the down-scaled micro — then let the user go off to practise and return to log done.
+5) On return: down-scale micro if needed; confidence ≥7; re-lock under the **same Goal**.
+Only after HCPR, if a distinct second barrier remains, may use Thinking-Error / Circles / DTR — still one tool + one resource.
 Do not invent a new Goal.`;
       }
-      return `# Protocol state: PHASE_2_GATE_LOCKED (STATE 6)
-Ladder is locked (confidence ≥7). On "deal"/confirm/lock-it: **restate the locked Steps in writing**, set when they run it / check in, celebrate briefly, ONE short wrap question — do not ask them to invent the first step again, and do not reopen Phase One.
-On success: validate specifically, then next sequential micro-step toward the **same Goal**.
-On failure/stress/cannot activate: mini conceptualisation → HCPR or DTR (or Distancing if flooded) on Sustainability Path → retry same/smaller step toward the **same Goal** — do not invent a new Goal from the last message.
-Never only answer the latest tangent while abandoning the locked Goal.`;
+      return `# Protocol state: PHASE_2_GATE_LOCKED (STATE 6) — Dual-track Phase Three
+Ladder is locked (confidence ≥7). On "deal"/confirm: **restate locked Steps**, when they run it / check in; ONE wrap question.
+**Track 1 success:** validate; mark Step/micro done; advance only the next micro of the same Goal. Library resources (if any) cover **only the current Step + its micros** so they can execute and come back to log completion — never the whole ladder.
+**Track 2 setback:** Halt → mini-concept vs Phase One core → **HCPR first** → one focused resource → user goes off → later down-scale + confidence ≥7 on the **same Goal**.
+Never dump multiple workbooks; never invent a new Goal from the last message.`;
     }
 
     default:

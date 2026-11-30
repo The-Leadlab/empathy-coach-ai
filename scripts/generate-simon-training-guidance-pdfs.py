@@ -211,6 +211,7 @@ def pdf_main(s):
         "<b>Anti-re-ask:</b> if the client answered in their own way, accept and advance — do not re-ask because the form was unexpected.",
         "<b>Downward-arrow first:</b> deepen meaning before body probes.",
         "<b>Phase Two:</b> Goal meaning + dedication 0–100 before lock; micros <b>min 2 / max 4</b> per step; confidence &lt;7 → ask why and what to change; HCPR/DTR on Sustainability Path (Phase Three).",
+        "<b>Phase Three (30 Nov):</b> Dual-track resources — library scoped to <b>one active Step + its micros</b> for log-back; setback links to Phase One core then <b>HCPR first</b> → one resource → user goes off.",
     ]))
 
     story.append(Paragraph("1. Why this pack exists", s["h1"]))
@@ -278,8 +279,8 @@ def pdf_main(s):
                 ],
                 [
                     "Phase Three",
-                    "Check-in on the plan; success → next micro-step; cannot activate / stress → Sustainability Pivot (HCPR/DTR etc.)",
-                    "If flooded: skill first → Architectural Backtrack → re-activation",
+                    "Dual-track: success → log Step/micro + one focused library resource; setback → mini-concept vs Phase One core → HCPR first → one resource → user goes off",
+                    "Confidence ≥7 to re-lock practice; never dump multi-step resources",
                 ],
             ],
         )
@@ -715,66 +716,81 @@ def pdf_phase_three(s):
     story.append(Paragraph("Phase Three — Training Brief", s["cover_title"]))
     story.append(
         Paragraph(
-            "Check-in, Sustainability Pivot &amp; return to action — how the model should act",
+            "Dual-track check-in · one-step resources · setback → Sustainability Path — "
+            "how the model should act",
             s["cover_sub"],
         )
     )
     story.append(
         Paragraph(
-            "For Simon review · pre–V3 · Revised 26 Nov 2026 (HCPR on Sustainability Path)",
+            "For Simon review · pre–V3 · Revised 30 Nov 2026 "
+            "(architecture guide + resource / setback process)",
             s["cover_sub"],
         )
     )
     story.append(Spacer(1, 3 * mm))
 
-    story.append(Paragraph("Clinical intent", s["h1"]))
+    story.append(Paragraph("What this brief covers (does not re-teach Phase One / Two)", s["h1"]))
     story.append(
         Paragraph(
-            "On return visits (and after a locked plan), check progress on the Phase Two plan. "
-            "Success → next micro-goal. Failure, high stress, or <b>unable to activate a step</b> "
-            "→ <b>do not escalate</b>. Run the Sustainability Path: acknowledge → halt new tasks "
-            "→ one Core skill (HCPR/DTR/Distancing as matched) → Architectural Backtrack if the "
-            "map was wrong → smaller re-activation step with confidence check. Always return to "
-            "the same locked Goal.",
+            "Assume the North Star Goal and ladder are already locked (Phase Two) from the "
+            "Two-Pillar formulation (Phase One). Phase Three is only about <b>when the user "
+            "returns</b>, <b>how resources are given</b>, and <b>what happens on setback</b>. "
+            "Do not restart intake or rebuild the whole map unless Architectural Backtrack "
+            "requires a narrow update.",
             s["body"],
         )
     )
 
-    story.append(Paragraph("How the model should act (turn by turn)", s["h1"]))
+    story.append(Paragraph("Clinical intent — Dual-Track engine", s["h1"]))
+    story.append(
+        table(
+            s,
+            ["Track", "When it runs", "System action", "Limit"],
+            [
+                [
+                    "Track 1 — Deliverables",
+                    "Successful check-in / step done",
+                    "Validate → log complete → next micro of the <b>same</b> Goal",
+                    "1 active deliverable + its micros only",
+                ],
+                [
+                    "Track 2 — Sustainability",
+                    "Distraction, panic, non-completion, cannot activate",
+                    "Halt → mini-concept vs Phase One core → <b>HCPR first</b> → resource → user goes off",
+                    "Exactly 1 Core skill + 1 focused library resource",
+                ],
+            ],
+            widths=[36 * mm, 42 * mm, 58 * mm, 32 * mm],
+        )
+    )
+    story.append(Spacer(1, 2 * mm))
+
+    story.append(Paragraph("When / how / what resources are given (library)", s["h1"]))
+    story.append(bullets(s, [
+        "<b>When (Track 1):</b> only after the active deliverable’s practice is locked (confidence ≥7). Offer take-home support so they can execute and <b>come back to log done</b>.",
+        "<b>When (Track 2):</b> after the skill is taught in-session (HCPR first on setback) — one follow-on library item so they can practise the skill offline, then return.",
+        "<b>How:</b> name the resource in plain language; one sentence why it fits <b>this</b> step; client chooses ([[WORKBOOK]] / library id). Never dump a catalogue.",
+        "<b>What:</b> content scoped to the <b>current Step N</b> and its associated micro-steps / deliverables only — not the whole ladder, not Phase One psychoeducation dump, not every Core skill.",
+        "<b>Purpose:</b> user leaves with one clear homework package, does it, returns, and logs completion so Track 1 can advance.",
+        "<b>Never:</b> multiple workbooks at once; resources for Step 3 while Step 1 is still open; SAFE Drive dumps as chat voice.",
+    ]))
+
+    story.append(Paragraph("Track 1 — success path (check-in)", s["h1"]))
     story.append(
         table(
             s,
             ["Moment", "What the model does", "What it must not do"],
             [
                 [
-                    "Every return / check-in",
-                    "Warm continuity; ask how the <b>active sub-step</b> went (from Tasks/journey), not a vague “how are you?”",
-                    "Restart Phase One intake from scratch; ignore the plan; invent a new case.",
+                    "Return / check-in",
+                    "Ask how the <b>active</b> Step / micro went (from journey Tasks) — not a vague “how are you?”",
+                    "Restart Phase One; invent a new Goal; ignore the locked plan.",
                 ],
                 [
-                    "Success",
-                    "Specific validation (what they did); what felt different; next sequential micro-step; re-ask 1–10 if non-trivial.",
-                    "Generic praise then interrogation; jump to a huge next goal.",
-                ],
-                [
-                    "Failure / avoidance / stress",
-                    "One-sentence acknowledge; halt BA; mini conceptualisation of the failure (one Q/turn); then skill.",
-                    "“Why didn’t you try harder?”; stack new tasks; skip processing the failed step.",
-                ],
-                [
-                    "Sustainability Pivot",
-                    "Deploy <b>one</b> Core skill matched to their words (see table below); stay until steadier; no problem-solving yet.",
-                    "Tool-stack; name HCPR/Distancing to the client; invent a new Goal.",
-                ],
-                [
-                    "Architectural Backtrack",
-                    "Ask if a new rule/fear showed up; update map in plain language; mini handshake on new central belief.",
-                    "Abandon the original problem without naming the change.",
-                ],
-                [
-                    "Re-activation",
-                    "Smaller lower-friction Phase Two step; confidence 1–10 again; do not mention pivot/phase to the client.",
-                    "Same oversized homework after two failures — change modality instead.",
+                    "Logged complete",
+                    "Specific validation; what felt different; advance to next micro of same deliverable (or next Step); re-check confidence if non-trivial; optional one resource for that next micro only.",
+                    "Jump ahead several Steps; generic praise then interrogation.",
                 ],
             ],
             widths=[36 * mm, 72 * mm, 60 * mm],
@@ -782,64 +798,102 @@ def pdf_phase_three(s):
     )
     story.append(Spacer(1, 2 * mm))
 
-    story.append(Paragraph("Which Core skill when (model must learn this matching)", s["h1"]))
+    story.append(Paragraph("Track 2 — setback sequence (ordered Sustainability Path)", s["h1"]))
+    story.append(
+        Paragraph(
+            "When the user reports a setback on a micro / deliverable, the model must "
+            "<b>contradict that failed micro against the Phase One core concept</b> "
+            "(demanding rule, assumptions, and response pattern already on the map) — "
+            "highlight the similarity — then walk the path <b>in order</b>.",
+            s["body"],
+        )
+    )
     story.append(
         table(
             s,
-            ["Client signal", "Skill", "Notes"],
+            ["Step", "What the model does", "What it must not do"],
             [
-                ["Flooded / everything urgent", "Distancing or Circles of control", "Regulate first"],
-                ["Stuck on one hot thought", "HCPR (or DTR if deeper evidence needed)", "One thought only; HCPR order"],
-                ["Ambivalent / “what’s the point”", "Cost-benefit", "Map action vs not-action"],
-                ["Repeating distortions", "Thinking-error tracking", "Light; then HCPR/DTR"],
-                ["Acute panic / can’t think", "Grounding and breathing", "Before any thought work"],
+                [
+                    "1. Halt &amp; validate",
+                    "Stop new tasks. One warm non-judgmental sentence.",
+                    "Scold; “why didn’t you try harder?”; stack homework.",
+                ],
+                [
+                    "2. Mini-concept vs core",
+                    "One Socratic turn: surface the barrier thought. Explicitly link it to the locked rule / assumption / avoidance from Phase One (same maintenance loop showing up on this micro).",
+                    "Full Phase One re-intake; ignore the formulation payload; treat the setback as a brand-new problem.",
+                ],
+                [
+                    "3. Skill #1 — HCPR",
+                    "Deploy <b>HCPR first</b> (Helpful → Constructive → Positive → Real), one hot thought only. Teach it briefly in plain language.",
+                    "Skip HCPR for a later tool; dump DTR + Circles + workbook together; name “HCPR” unless they want a label.",
+                ],
+                [
+                    "4. One library resource",
+                    "Give <b>one</b> library / workbook item that supports practising that skill or the down-scaled micro — then let the user go off.",
+                    "Catalogue dump; resources for other Steps.",
+                ],
+                [
+                    "5. Down-scale &amp; re-lock",
+                    "On return (or same session if ready): smaller friction-free micro (e.g. phone away + short timer); confidence ≥7 before re-locking practice under the same North Star Goal.",
+                    "Advance to the next major Step while this one is still failed; invent a new Goal.",
+                ],
             ],
-            widths=[52 * mm, 58 * mm, 58 * mm],
+            widths=[36 * mm, 72 * mm, 60 * mm],
         )
     )
     story.append(Spacer(1, 2 * mm))
+    story.append(
+        Paragraph(
+            "<b>Later setbacks on the same Goal:</b> still start the sequence with Halt → "
+            "mini-concept vs core → <b>HCPR first</b>. Only if a second distinct barrier "
+            "remains after HCPR (e.g. clear mind-reading pattern, flood) may the next "
+            "ordered Core skill be Thinking-Error Tracking, Circles/Distancing, or DTR — "
+            "still one tool + one resource, then user goes off.",
+            s["body"],
+        )
+    )
 
-    story.append(Paragraph("HCPR behaviour the model must practise", s["h1"]))
+    story.append(Paragraph("HCPR teach-shape (in chat, then go off)", s["h1"]))
     story.append(bullets(s, [
-        "Invite the exercise; get consent; establish one hot thought + belief/mood rating.",
-        "Ask Helpful / Constructive / Positive / Real as separate yes/no then why — do not switch thoughts mid-tool.",
-        "When belief is very high, delay reformulation; use Reality filter / impact of holding the thought.",
-        "Summarise their HCPR answers; ask for a reformulated thought + new belief rating.",
-        "Never say “HCPR” or show bullet worksheets in chat unless they asked for a take-home structure.",
+        "Consent + one hot thought + brief belief/mood rating.",
+        "Helpful / Constructive / Positive / Real as separate turns — do not switch thoughts mid-tool.",
+        "Summarise their answers; invite a reformulated thought + new rating.",
+        "Hand one matching library resource; invite them to practise and return to log the micro.",
+        "Never show internal protocol names or dump worksheets unless they ask for take-home structure.",
     ]))
 
     story.append(Paragraph("Reply shape", s["h1"]))
     story.append(bullets(s, [
-        "Continuity over novelty; celebrate small streaks; after two successes at 7+, cautiously increase step size.",
-        "Still one question; still mirror language; still no protocol names.",
+        "Sentence 1 validate/reflect → Sentence 2 connect to locked Goal / failed micro / Phase One loop → one question (or one clear go-off instruction).",
+        "Continuity over novelty; celebrate logged completions; after two successes at 7+, cautiously increase step size.",
         "Keep focus on the user — do not make them account for others’ motives as the main task.",
     ]))
 
     story.append(Paragraph("Hard limits &amp; crisis", s["h1"]))
     story.append(bullets(s, [
-        "Phase Three practice only after Goal + Steps + confidence ≥7 (unless mid-pivot).",
-        "On failure: mini-map → HCPR (or Distancing if flooded) → smaller retry — Sustainability Path.",
-        "Serious self-harm → stop coaching mode; triage then UK helplines (overrides phase).",
-        "SAFE Drive PDFs = RAG background only — not Protocol Phase Three voice.",
-        "Always return to the locked Goal after check-in/pivot — never invent a new Goal from the last message.",
+        "Phase Three only after Goal + ladder exist (unless mid-pivot).",
+        "Library focus = current Step + its micros only; user must be able to return and log done.",
+        "Setback path order: Halt → mini-concept vs core → <b>HCPR first</b> → one resource → go off → down-scale + confidence ≥7.",
+        "Exactly one Core skill and one library resource per setback cycle.",
+        "Always return to the same North Star Goal — never invent a new case from the last message.",
+        "Serious self-harm → stop coaching; triage then UK helplines (overrides phase).",
     ]))
 
-    story.append(Paragraph("Sources that feed Phase Three examples", s["h1"]))
+    story.append(Paragraph("Sources for V3 Phase Three examples", s["h1"]))
     story.append(bullets(s, [
-        "llmEnginePhases Phase Three + PHASE_2_GATE_LOCKED pivot instructions.",
-        "skillsLibrary Core skills + skill-gap super prompt.",
-        "Simon gold: HCPR order, “do not change thoughts mid-HCPR”, focus on user.",
-        "July sustainability language; journey check-in design.",
-        "Hard negatives: push harder after failure; tool-stack; restart intake every login; abandon locked Goal for a tangent.",
-        "Gold: check-ins that name the locked Goal; pivot then smaller retry on same Goal.",
+        "shifted_cbt_architecture_guide.docx — Dual-Track + 5-step setback sequence + Tim traces.",
+        "llmEnginePhases Phase Three + PHASE_2_GATE_LOCKED pivot; skillsLibrary Core + [[WORKBOOK]] rules.",
+        "Gold: check-in that names locked Goal; setback that links to Phase One rule; HCPR-first then one resource then go-off; log-complete then next micro.",
+        "Hard negatives: multi-workbook dump; resource for whole ladder; skip HCPR; scold; restart intake; abandon Goal.",
     ]))
 
     story.append(Paragraph("Simon checklist", s["h1"]))
     story.append(bullets(s, [
-        "Is skill-matching table clinically right?",
-        "Any pivot / HCPR examples that must be in V3?",
-        "Crisis wording OK for product + training?",
-        "Confirm: Phase Three always returns to the same Goal after stabilisation.",
+        "Confirm HCPR is always first on the Sustainability Path (with flood exception only if clinically forced).",
+        "Confirm library = one Step + its micros, for logging return.",
+        "Any must-include Tim setback gold turns for V3?",
+        "Confirm: Phase Three never re-teaches full Phase One / Two — only references the locked payload.",
     ]))
     return build_doc(OUT_DIR / "03-Phase-Three-Training-Brief.pdf", story)
 
