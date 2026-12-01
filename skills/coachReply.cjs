@@ -283,6 +283,16 @@ function rejectReason(reply, opts = {}) {
   }
   // Stock invented scenarios the 14B sometimes invents mid-journey.
   if (/\b(?:10k|5k|half[- ]?marathon|race tomorrow)\b/i.test(visible)) return "invented_scenario";
+  // Phase One: ban inventing tactics / role-reversals the user did not raise (Simon's eval case → "let him lead").
+  if (
+    opts.phaseOne &&
+    opts.element !== "summary" &&
+    /\blet (?:him|her|them|(?:the )?(?:staff|employee|person|colleague|team member))\b.{0,60}\blead\b|\blead the (?:conversation|meeting|discussion|review|evaluation)\b|\bstep back and let\b|\bif you (?:just )?(?:gave|handed|passed) (?:him|her|them) (?:the )?(?:lead|control)\b/i.test(
+      visible,
+    )
+  ) {
+    return "invented_tactic";
+  }
   // Phase Two+: after a plan exists, do not interrogate for "first step" without writing the lock.
   const phaseTwoLock =
     opts.protocolState === PROTOCOL_STATES.GOAL_SETTING ||
@@ -337,11 +347,23 @@ function detectAskedElement(assistantText) {
 
 function parseStrength(text) {
   const t = String(text ?? "").trim();
-  // Explicit marker — always trusted.
+  if (!t) return null;
+  // Explicit marker — always trusted (any length).
   const explicit = t.match(/\b(100|[1-9]?\d)\s*(%|percent|per cent|\/\s*100|out of 100)\b/i);
   if (explicit) return Number(explicit[1]);
-  // Short rating answers: "80", "about 80", "I'd say 70" — not long story sentences with "3 clients".
+  // Count nouns with bare numbers — "3 clients" is not a belief rating.
   if (/\b(clients?|hours?|days?|people|weeks?|months?|emails?|tasks?)\b/i.test(t)) return null;
+  // Range answers: "85 or 90", "70-80" — prefer the last / higher end (often "right now").
+  const range = t.match(/\b(100|[1-9]?\d)\s*(?:or|-|–|to)\s*(100|[1-9]?\d)\b/i);
+  if (range) return Math.max(Number(range[1]), Number(range[2]));
+  // Cued ratings in longer answers (Simon): "feels like a 100", "easily an 85", "I'd put it at 70".
+  const cues = [
+    ...t.matchAll(
+      /\b(?:feels?(?:\s+like)?(?:\s+an?)?|easily(?:\s+an?)?|around|about|roughly|maybe|nearly|say|at|it's|its|is|like(?:\s+an?)?)\s+(?:an?\s+)?(100|[1-9]?\d)\b/gi,
+    ),
+  ];
+  if (cues.length) return Number(cues[cues.length - 1][1]);
+  // Short rating answers only: "80", "about 80", "I'd say 70".
   if (t.split(/\s+/).length > 8) return null;
   const soft = t.match(/^(?:about|around|roughly|maybe|nearly|like|id say|i'd say|i would say)?\s*(100|[1-9]?\d)\s*[.!]?\s*$/i);
   if (soft) return Number(soft[1]);
@@ -531,8 +553,9 @@ Hard rules for this reply:
 - Exactly one question mark in the whole reply. Never invent races, runs, hobbies, or events the user did not name.
 - If coping/feelings/body are already known and you are deepening thoughts or rules/beliefs: do NOT reopen "how do you feel?" — brief "still feel the same?" is OK, then advance.
 - Do not jump to core beliefs before situation, thought, emotion/body, and behaviour are on the table.
-- If asking about trigger/thought: deepen meaning or evidence — do not skim and jump ahead.
+- If asking about trigger/thought: deepen meaning or evidence of THEIR thought — do not skim and jump ahead.
 - Never invent a Tim scenario, panic-button framing, stock training story, or workplace facts they did not say.
+- HARD BAN: inventing tactics or role-reversals the user did not raise (e.g. "what if you let them lead the conversation", "step back and let them take over"). Stay on the situation they named (e.g. delivering the evaluation / their dread at the file).
 - HARD BAN: goals, shared goals, feedback goals, ladders, target outcomes — Reflective Handshake is not done yet.
 - If the user volunteers a weekly goal early, briefly park it ("we can lock that after we check the map") and continue the element above — do not affirm or refine the goal yet.
 
@@ -548,7 +571,8 @@ Example reply: ${example}`;
 const REGENERATE_REMINDER = `# Your last draft was rejected
 Write only what the coach says to the user: second person, 1-3 natural sentences, one fresh question.
 No reasoning, no phase or step names, no third-person "the user".
-Do not use stock lines like "What feels most pressing about that for you right now?" or "You are noticing something real…".`;
+Do not use stock lines like "What feels most pressing about that for you right now?" or "You are noticing something real…".
+Do not invent tactics or "let them lead" scenarios. Stay on the element this turn asked for.`;
 
 // ---------------------------------------------------------------------------
 // Deterministic last-resort replies

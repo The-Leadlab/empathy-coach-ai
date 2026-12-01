@@ -192,6 +192,42 @@ describe("rejectReason", () => {
     expect(withPct.asking).toBe("summary");
   });
 
+  it("captures strength from long Simon-style answers with 100 / 85 or 90", () => {
+    const prior = {
+      asking: "strength",
+      captured: {
+        situation: "performance evaluation dread",
+        trigger: "Who am I to evaluate him?",
+        coping: "chest tight, shut laptop, scroll",
+        rule: "if I'm not in control I shouldn't be in this role",
+        belief: "letting him lead means I'm weak",
+      },
+    };
+    const next = advancePhaseOneState({
+      prior,
+      history: [],
+      userMessage:
+        "Honestly, in that moment when I'm sitting at my desk looking at the file, it feels like a 100. It feels like an undeniable fact. Even right now just talking about it to you, it's easily an 85 or 90.",
+    });
+    expect(next.captured.strength).toBe(90);
+    expect(next.asking).toBe("summary");
+  });
+
+  it("rejects invented let-them-lead tactics during Phase One", () => {
+    expect(
+      rejectReason(
+        "That dread sounds heavy. What's the first thing that comes to mind when you think about how you might feel if you did decide to step back and let him lead the conversation instead?",
+        { phaseOne: true, element: "belief" },
+      ),
+    ).toBe("invented_tactic");
+    expect(
+      rejectReason(
+        "That dread sounds heavy. What does that thought seem to say about you in your own words?",
+        { phaseOne: true, element: "belief" },
+      ),
+    ).toBeNull();
+  });
+
   it("allows step language outside intake (goal ladders)", () => {
     expect(rejectReason("Your next step could be one short conversation. Does that feel doable?", {})).toBeNull();
   });
@@ -311,7 +347,8 @@ describe("Phase One state", () => {
     const prior = { captured: { situation: "Meeting with my manager on Monday" }, asking: "trigger" };
     const next = advancePhaseOneState({ prior, history: [], userMessage: "When she interrupted me in front of the team" });
     expect(next.captured.trigger).toMatch(/interrupted/);
-    expect(next.asking).toBe("coping");
+    // Order: situation → trigger → rule → belief → strength → coping
+    expect(next.asking).toBe("rule");
   });
 
   it("keeps asking for strength until a number is given", () => {
