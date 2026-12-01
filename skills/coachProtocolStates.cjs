@@ -4,10 +4,19 @@
  */
 
 /**
- * Two Pillars (Simon Phase 1.2) — Cognitive Drivers then Response Engine.
- * Keys stay compatible with coachReply capture; order = Pillar A then Pillar B (coping = emotion/body/avoidance).
+ * Dual-Pillar / Response-First (Simon Phase One architecture guide).
+ * Pillar B (response engine) before Pillar A (cognitive drivers):
+ * situation → hot thought → somatic/coping → Response Strength (0–10) → rule → belief → Belief Strength (0–100).
  */
-const PHASE_ONE_ELEMENTS = ["situation", "trigger", "rule", "belief", "strength", "coping"];
+const PHASE_ONE_ELEMENTS = [
+  "situation",
+  "trigger",
+  "coping",
+  "responseStrength",
+  "rule",
+  "belief",
+  "strength",
+];
 
 const PROTOCOL_STATES = Object.freeze({
   SCENARIO_EXTRACTION: "SCENARIO_EXTRACTION",
@@ -145,9 +154,9 @@ Never dump multiple workbooks; never invent a new Goal from the last message.`;
   }
 }
 
-/** Map-order line for prompts (condensed + full) — Simon Two Pillars. */
+/** Map-order line for prompts — Simon Dual-Pillar Response-First. */
 const MAP_ORDER_LINE =
-  "Pillar A: situation/trigger → hot thought (downward-arrow) → rule → belief 0–100% | Pillar B: emotion → avoidance → body → distress 0–100% → maintenance loop → Reflective Handshake";
+  "Response-First: situation → hot thought → somatic/coping → Response Strength 0–10 → demanding rule → Belief Strength 0–100% → maintenance loop → Reflective Handshake";
 
 module.exports = {
   PHASE_ONE_ELEMENTS,

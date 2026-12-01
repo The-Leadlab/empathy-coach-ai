@@ -270,6 +270,18 @@ function rejectReason(reply, opts = {}) {
   if (opts.phaseOne && opts.element === "strength" && !STRENGTH_ASK_RE.test(visible)) {
     return "strength_not_asked";
   }
+  // Response Strength turn must ask 0–10 intensity.
+  if (
+    opts.phaseOne &&
+    opts.element === "responseStrength" &&
+    !/\b(0\s*(to|-|–)\s*10|out of\s*10|\/\s*10|how intense)\b/i.test(visible)
+  ) {
+    return "response_strength_not_asked";
+  }
+  // Never re-ask name once they already gave one.
+  if (opts.nameKnown && /\bwhat should i call you\b|\bwhat(?:'s| is) your name\b/i.test(visible)) {
+    return "name_reask";
+  }
   // Feelings already captured — ban a fresh feeling/body interview (except when asking coping, or brief reinforcement).
   if (
     opts.feelingsKnown &&
@@ -324,7 +336,10 @@ const ELEMENT_FOCUS_PATTERNS = {
   trigger: /trigger|sets? (it|this) off|right before|spike|in the moment|first thought|pops up/i,
   rule: /\bif\b.{0,40}\bthen\b|(?:\ban? |\bthe |\byour )rule\b|assumption you|inner rule/i,
   belief: /what would (that )?(mean|happen|say)|fear (it|that) (would|says)|deeper (fear|worry|belief)|not good enough|belief (that|behind|driving)/i,
-  strength: /how strongly|0\s*(to|-|–)\s*100|out of 100|per ?cent/i,
+  // Belief Strength 0–100 — check after Response Strength so "0 to 10" is not mistaken for belief.
+  strength: /how strongly|0\s*(to|-|–)\s*100|out of 100|belief strength|per ?cent/i,
+  responseStrength:
+    /how intense|response strength|wave of (?:dread|panic|anxiety)|0\s*(to|-|–)\s*10\b|out of 10|\/\s*10\b|distress (?:feel|rating|level)/i,
   coping: /body|feel in your|what (emotion|feeling)|where do you feel|what do you (do|tend to do)|avoid|cope|scroll|phone/i,
 };
 
@@ -338,8 +353,8 @@ function detectAskedElement(assistantText) {
     if (ELEMENT_FOCUS_PATTERNS.strength.test(text)) return "strength";
     return "belief";
   }
-  // Strength wording often also mentions "believe", so check it first.
-  for (const el of ["strength", "coping", "trigger", "belief", "rule", "situation"]) {
+  // Ratings before open probes; Response Strength (0–10) before Belief Strength (0–100).
+  for (const el of ["responseStrength", "strength", "coping", "trigger", "belief", "rule", "situation"]) {
     if (ELEMENT_FOCUS_PATTERNS[el].test(text)) return el;
   }
   return null;
@@ -372,6 +387,29 @@ function parseStrength(text) {
   return null;
 }
 
+/** Response Strength / distress intensity on 0–10 (Simon Dual-Pillar). */
+function parseResponseStrength(text) {
+  const t = String(text ?? "").trim();
+  if (!t) return null;
+  const slash = t.match(/\b(10|[0-9])\s*(?:\/\s*10|out of\s*10)\b/i);
+  if (slash) return Number(slash[1]);
+  const ofTen = t.match(/\b(10|[0-9])\s*(?:out of ten)\b/i);
+  if (ofTen) return Number(ofTen[1]);
+  if (/\b(clients?|hours?|days?|people|weeks?|months?|emails?|tasks?)\b/i.test(t)) return null;
+  // Prefer explicit 0–10 cues; avoid grabbing belief % like 85/100.
+  if (/\b(?:0\s*(?:to|-|–)\s*100|\/\s*100|out of 100|percent|per cent|%)\b/i.test(t) && !/\bout of\s*10\b|\b\/\s*10\b/i.test(t)) {
+    return null;
+  }
+  const cued = t.match(
+    /\b(?:easily|about|around|roughly|maybe|nearly|like|feels?(?:\s+like)?|it's|its|is|at)\s+(?:an?\s+)?(10|[0-9])\b/i,
+  );
+  if (cued) return Number(cued[1]);
+  if (t.split(/\s+/).length > 12) return null;
+  const soft = t.match(/^(?:about|around|roughly|maybe|nearly|like|id say|i'd say|i would say)?\s*(10|[0-9])\s*[.!]?\s*$/i);
+  if (soft) return Number(soft[1]);
+  return null;
+}
+
 function cleanCaptured(captured) {
   const out = {};
   if (!captured || typeof captured !== "object") return out;
@@ -380,6 +418,9 @@ function cleanCaptured(captured) {
     if (el === "strength") {
       const n = typeof v === "number" ? v : parseStrength(v);
       if (Number.isFinite(n) && n >= 0 && n <= 100) out.strength = n;
+    } else if (el === "responseStrength") {
+      const n = typeof v === "number" ? v : parseResponseStrength(v);
+      if (Number.isFinite(n) && n >= 0 && n <= 10) out.responseStrength = n;
     } else if (typeof v === "string" && v.trim()) {
       out[el] = v.trim().slice(0, 300);
     }
@@ -419,6 +460,9 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
     if (el === "strength") {
       const n = parseStrength(text);
       if (n !== null) captured.strength = n;
+    } else if (el === "responseStrength") {
+      const n = parseResponseStrength(text);
+      if (n !== null) captured.responseStrength = n;
     } else {
       captured[el] = text.slice(0, 300);
     }
@@ -460,6 +504,21 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
   if (captured.situation === undefined && answer.split(/\s+/).length >= 12) {
     captured.situation = answer.slice(0, 300);
   }
+  // Response-First: rich trigger answers often already include body + coping (Tim/Simon eval case).
+  if (
+    (asking === "trigger" || asking === "situation") &&
+    captured.coping === undefined &&
+    /\b(chest|stomach|breath|tight|knot|dread|panic|scroll|phone|laptop|avoid|shut)\b/i.test(answer)
+  ) {
+    captured.coping = answer.slice(0, 300);
+  }
+  // Same turn may also give Response Strength ("9 out of 10 panic").
+  if (captured.responseStrength === undefined) {
+    const rs = parseResponseStrength(answer);
+    if (rs !== null && /\b(panic|dread|intense|distress|anxiety|\/\s*10|out of\s*10)\b/i.test(answer)) {
+      captured.responseStrength = rs;
+    }
+  }
 
   captured = cleanCaptured(captured);
   return { captured, asking: nextMissingElement(captured) };
@@ -489,24 +548,43 @@ const ELEMENT_ASK = {
   situation: "one concrete recent situation: what happened, who was there, when",
   trigger: "the first thought or image that shows up in that moment (before digging into deep rules)",
   coping:
-    "how that thought feels emotionally and in the body, and what they do or avoid next (e.g. phone, scrolling) — Hot Cross Bun map before rules",
+    "how they are responding — emotion/body and what they do or avoid next (e.g. phone, scrolling) — Response Engine before cognitive rules",
+  responseStrength:
+    "Response Strength: how intense that physical/emotional wave feels in the moment, from 0 to 10",
   rule: "only if still unclear: a light 'if… then…' assumption in everyday words — not clinical jargon",
   belief: "only if still unclear: the self-evaluation underneath (e.g. not good enough) in their words",
-  strength: "how strongly they believe that thought right now, from 0 to 100",
+  strength: "Belief Strength: how strongly they believe that thought/rule right now, from 0 to 100",
   summary:
-    "a short plain-language summary of what they shared (situation, thought, feelings/body, behaviour, any rule/belief, strength), then ask if it fits",
+    "Reflective Handshake: situation → thought/rule → Belief Strength → somatic/response → Response Strength → coping, then ask if it fits",
 };
 
 function buildHandshakeDraft(captured = {}) {
+  const thought = captured.rule || captured.belief || captured.trigger;
+  const situation = captured.situation || "that moment";
+  if (thought && (captured.coping || captured.responseStrength != null || captured.strength != null)) {
+    const beliefBit =
+      typeof captured.strength === "number" && captured.strength >= 10
+        ? ` with ${captured.strength}% conviction`
+        : "";
+    const responseBit =
+      typeof captured.responseStrength === "number"
+        ? ` with a response strength of ${captured.responseStrength}/10`
+        : "";
+    const copingBit = captured.coping ? `, and ${captured.coping} becomes your way to escape that panic` : "";
+    const somaHint = captured.coping ? "that reaction" : "intense distress";
+    return `When you ${String(situation).slice(0, 120)}, your mind tells you ${String(thought).slice(0, 160)}${beliefBit}. That triggers ${somaHint}${responseBit}${copingBit}.`;
+  }
   const bits = [];
   if (captured.situation) bits.push(`the situation is ${captured.situation}`);
   if (captured.trigger) bits.push(`the thought that shows up is "${captured.trigger}"`);
   if (captured.coping) bits.push(`you respond by ${captured.coping}`);
+  if (typeof captured.responseStrength === "number") {
+    bits.push(`that reaction hits around ${captured.responseStrength}/10`);
+  }
   if (captured.rule) bits.push(`there's a sense that ${captured.rule}`);
   if (captured.belief) bits.push(`underneath sits "${captured.belief}"`);
-  // Skip tiny strengths — often mis-parsed from "3 clients" / "a few hours" before the fix.
   if (typeof captured.strength === "number" && captured.strength >= 10) {
-    bits.push(`you rate that around ${captured.strength}/100`);
+    bits.push(`you rate that belief around ${captured.strength}/100`);
   }
   if (!bits.length) return "I've been mapping what you shared about this problem.";
   return `Here's what I'm hearing: ${bits.join("; ")}.`;
@@ -521,19 +599,21 @@ function phaseOneTurnInstruction(state) {
   const asking = state.asking || "trigger";
   const example =
     asking === "summary"
-      ? `${buildHandshakeDraft(captured)} Does that fit how things are working for you right now?`
+      ? `${buildHandshakeDraft(captured)} Does this summary accurately capture your situation and cycle?`
       : asking === "strength"
-        ? "On a scale from 0 to 100, how strongly do you believe that thought right now?"
-        : asking === "coping"
-          ? "When that thought shows up, what do you notice in your body, and what do you tend to do next?"
-          : "When that moment starts, what's the first thought or urge that shows up?";
+        ? "On a scale from 0 to 100%, how strongly do you believe that thought when you're sitting with it?"
+        : asking === "responseStrength"
+          ? "When that panic hits, how intense does that physical wave of dread feel in that exact moment, from 0 to 10?"
+          : asking === "coping"
+            ? "When that thought shows up, what do you notice in your body, and what do you tend to do next?"
+            : "When that moment starts, what's the first thought or urge that shows up?";
 
   const summaryHard =
     asking === "summary"
       ? `
 SUMMARY / REFLECTIVE HANDSHAKE (mandatory this turn):
-- Your reply MUST be a short map of Already known (situation → thought → feelings/body/behaviour → rule/belief/strength) in their words.
-- End with ONE verification question only (e.g. "Does that fit how things are working for you right now?").
+- Your reply MUST map: situation → demanding rule/hot thought (+ Belief Strength %) → somatic/emotional response (+ Response Strength 0–10) → coping escape — in their words.
+- End with ONE verification question only (e.g. "Does this summary accurately capture your situation and cycle?").
 - HARD BAN: "what happens when…", "what feels most…", "what part of…", or any new probe about the last message.
 - Do NOT open a new topic. Do NOT set a Goal yet — wait for their yes.
 - After they confirm, the next turn MUST lock a Goal for this same problem — conceptualisation is finished.`
@@ -546,7 +626,8 @@ North Star: enrich the single presenting problem toward Handshake → Goal. Do n
 ${summaryHard}
 
 Hard rules for this reply:
-- Ask ONLY the element above. Do not ask about rule/belief if the target is trigger or coping.
+- Ask ONLY the element above. Do not ask about rule/belief if the target is trigger, coping, or responseStrength.
+- Response-First: if they already named panic/body/scrolling, ask Response Strength (0–10) before downward-arrow / rule probes.
 - Never re-ask anything listed under Already known, even with different wording.
 - In your reflection, reuse at least two of the user's exact concrete nouns (phone, report, scroll, desk, guilt, shame, fog, timer, Instagram) — do not swap them for clinical labels.
 - Stay locked on the single presenting problem — do not open a second scenario.
@@ -582,10 +663,12 @@ const TEMPLATE_QUESTIONS = {
   situation: "Could you tell me about one recent moment when this happened — what happened, and who was there?",
   trigger: "When that moment starts, what's the first thought or urge that shows up?",
   coping: "When that thought shows up, what do you notice in your body, and what do you tend to do next?",
+  responseStrength:
+    "When that panic hits, how intense does that physical wave feel in that exact moment, from 0 to 10?",
   rule: "In that moment, is there a simple 'if… then…' assumption you notice — in your own words?",
   belief: "What does that moment seem to say about you, in your own words?",
-  strength: "On a scale from 0 to 100, how strongly do you believe that thought right now?",
-  summary: "Does that fit how things are working for you right now?",
+  strength: "On a scale from 0 to 100%, how strongly do you believe that thought right now?",
+  summary: "Does this summary accurately capture your situation and cycle?",
   general: "What feels most important for us to focus on next?",
 };
 
@@ -620,6 +703,9 @@ function templatedReply({ element, crisis, captured, protocolState } = {}) {
   }
   if (element === "strength") {
     return `Thanks for spelling that out. ${TEMPLATE_QUESTIONS.strength}`;
+  }
+  if (element === "responseStrength") {
+    return `That reaction sounds intense. ${TEMPLATE_QUESTIONS.responseStrength}`;
   }
   return `Thank you for sharing that. ${TEMPLATE_QUESTIONS[element] || TEMPLATE_QUESTIONS.general}`;
 }
@@ -688,11 +774,13 @@ Do NOT start Phase One mapping, Hot Cross Bun, rules, beliefs, ladders, or goals
 Ask ONE simple question only (one question mark). Priority (skip anything they already answered):
 1) Their name — prefer "What should I call you?" as the single ask
 2) Only later turns: light check-in on what brought them here
-Keep 1–2 short sentences + exactly one question. Do not ask name and preferred-name in the same reply.`;
+Keep 1–2 short sentences + exactly one question. Do not ask name and preferred-name in the same reply.
+HARD BAN: if they already gave a name (even a single word like "Lou"), do NOT ask "What should I call you?" again — greet them by that name and ask what brought them here.`;
 
 const SOFT_ENTER_PHASE_ONE_INSTRUCTION = `# This turn — soft transition into coaching
 You know them a little. Stay gentle. Acknowledge them by preferred name if known, then ask ONE soft question about the main challenge or situation they want help with.
-Do not jump into rules, beliefs, body scans, or ladders yet.`;
+Do not jump into rules, beliefs, body scans, or ladders yet.
+Do NOT ask their name again.`;
 
 function isDocumentAnalysisTurn(userMessage) {
   return /^\[Uploaded document for analysis:/i.test(String(userMessage ?? "").trim());
@@ -707,6 +795,37 @@ function hasSubstantialPresentingProblem(userMessage) {
   );
 }
 
+const NAME_ASK_RE = /\bwhat should i call you\b|\bwhat(?:'s| is) your name\b|\bwho am i (?:speaking|talking) (?:with|to)\b/i;
+const NAME_EXPLICIT_RE =
+  /\b(?:my name is|call me|you can call me|i'm|i am)\s+([A-Za-z][A-Za-z'-]{1,30})\b/i;
+const BARE_NAME_RE = /^[A-Za-z][A-Za-z'-]{1,30}$/;
+
+/** Preferred name from history + current message (including bare "Lou" after a name ask). */
+function extractPreferredName(history = [], userMessage = "") {
+  const msgs = [...(history || [])];
+  if (userMessage) msgs.push({ role: "user", content: userMessage });
+  let lastAssistant = "";
+  let found = null;
+  for (const m of msgs) {
+    if (!m || typeof m.content !== "string") continue;
+    if (m.role === "assistant") {
+      lastAssistant = m.content;
+      continue;
+    }
+    if (m.role !== "user") continue;
+    const explicit = m.content.match(NAME_EXPLICIT_RE);
+    if (explicit) {
+      found = explicit[1];
+      continue;
+    }
+    const bare = m.content.trim();
+    if (BARE_NAME_RE.test(bare) && NAME_ASK_RE.test(lastAssistant)) {
+      found = bare;
+    }
+  }
+  return found;
+}
+
 /** First few turns: learn name / preferred address before clinical Phase One. */
 function needsRapportIntro(journeyContext, history, userMessage) {
   if (!journeyContext || typeof journeyContext !== "object") return false;
@@ -719,11 +838,11 @@ function needsRapportIntro(journeyContext, history, userMessage) {
   if (captured && Object.keys(captured).length >= 2) return false;
   // July / Simon: if they already poured out the problem, start conceptualisation now.
   if (hasSubstantialPresentingProblem(userMessage)) return false;
+  // Name already known (including bare "Lou") — leave rapport; soft-enter / Phase One next.
+  if (extractPreferredName(history, userMessage)) return false;
   const userTurns = (history || []).filter((m) => m?.role === "user").length + (userMessage ? 1 : 0);
   if (userTurns > 3) return false;
-  const blob = [...(history || []).map((m) => m?.content || ""), userMessage || ""].join("\n").toLowerCase();
-  const hasName = /\b(my name is|call me|you can call me)\s+[a-z][a-z'-]{1,30}\b/i.test(blob);
-  return !hasName || userTurns <= 2;
+  return true;
 }
 
 function prepareCoachTurn({ mode, journeyContext, possibleCrisisLanguage, history, userMessage }) {
@@ -742,13 +861,16 @@ function prepareCoachTurn({ mode, journeyContext, possibleCrisisLanguage, histor
     };
   }
 
+  const preferredName = extractPreferredName(history, userMessage);
+  const nameKnown = !!preferredName;
+
   // Soft opener while GPU warms / first messages: name and simple rapport first.
   if (mode === "chat" && !crisis && needsRapportIntro(journeyContext, history, userMessage)) {
     return {
       phaseOne: null,
       protocolState: null,
       turnInstruction: RAPPORT_INTRO_INSTRUCTION,
-      guard: { jsonMode: false, phaseOne: false, element: null, crisis },
+      guard: { jsonMode: false, phaseOne: false, element: null, nameKnown: false, crisis },
       rapport: true,
     };
   }
@@ -797,10 +919,15 @@ function prepareCoachTurn({ mode, journeyContext, possibleCrisisLanguage, histor
   const stateInstruction = protocolStateTurnInstruction(protocolState, ctxForProtocol);
   const intakeInstruction = phaseOne ? phaseOneTurnInstruction(phaseOne) : "";
   const softEnter =
-    phaseOne?.asking === "situation" && !(journeyContext?.presentingChallenge)
+    (!phaseOne || phaseOne?.asking === "situation") && !(journeyContext?.presentingChallenge)
       ? SOFT_ENTER_PHASE_ONE_INSTRUCTION
       : "";
-  const turnInstruction = [softEnter, stateInstruction, intakeInstruction].filter(Boolean).join("\n\n");
+  const nameHint = nameKnown
+    ? `Their preferred name is ${preferredName}. Address them by it; never ask "What should I call you?" again.`
+    : "";
+  const turnInstruction = [softEnter, nameHint, stateInstruction, intakeInstruction]
+    .filter(Boolean)
+    .join("\n\n");
 
   const capturedForFeel =
     phaseOne?.captured || journeyContext?.phaseOneState?.captured || null;
@@ -822,12 +949,14 @@ function prepareCoachTurn({ mode, journeyContext, possibleCrisisLanguage, histor
     phaseOne,
     protocolState,
     turnInstruction,
+    preferredName: preferredName || null,
     guard: {
       jsonMode: !!phaseOne,
       phaseOne: !!phaseOne,
       element: phaseOne?.asking ?? null,
       protocolState,
       feelingsKnown,
+      nameKnown,
       previousAssistantReply: previousAssistantReply || null,
       crisis,
     },
@@ -876,4 +1005,7 @@ module.exports = {
   withRegenerateReminder,
   prepareCoachTurn,
   runGuarded,
+  extractPreferredName,
+  needsRapportIntro,
+  parseResponseStrength,
 };

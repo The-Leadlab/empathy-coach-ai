@@ -17,6 +17,8 @@ const {
   runGuarded,
   templatedReply,
   withNoThink,
+  extractPreferredName,
+  needsRapportIntro,
 } = require("../../skills/coachReply.cjs");
 const { buildSamplingParams } = require("../../skills/llmChatHelpers.cjs");
 
@@ -160,32 +162,22 @@ describe("rejectReason", () => {
   });
 
   it("does not treat incidental numbers as belief strength", () => {
+    const baseCaptured = {
+      situation: "repetitive tasks",
+      trigger: "bored",
+      coping: "scroll",
+      responseStrength: 7,
+      rule: "stuck",
+      belief: "not good enough",
+    };
     const next = advancePhaseOneState({
-      prior: {
-        asking: "strength",
-        captured: {
-          situation: "repetitive tasks",
-          trigger: "bored",
-          coping: "scroll",
-          rule: "stuck",
-          belief: "not good enough",
-        },
-      },
+      prior: { asking: "strength", captured: baseCaptured },
       userMessage: "I feel pressure to onboard three clients a day",
     });
     expect(next.captured.strength).toBeUndefined();
     expect(next.asking).toBe("strength");
     const withPct = advancePhaseOneState({
-      prior: {
-        asking: "strength",
-        captured: {
-          situation: "repetitive tasks",
-          trigger: "bored",
-          coping: "scroll",
-          rule: "stuck",
-          belief: "not good enough",
-        },
-      },
+      prior: { asking: "strength", captured: baseCaptured },
       userMessage: "About 70%",
     });
     expect(withPct.captured.strength).toBe(70);
@@ -199,6 +191,7 @@ describe("rejectReason", () => {
         situation: "performance evaluation dread",
         trigger: "Who am I to evaluate him?",
         coping: "chest tight, shut laptop, scroll",
+        responseStrength: 9,
         rule: "if I'm not in control I shouldn't be in this role",
         belief: "letting him lead means I'm weak",
       },
@@ -226,6 +219,39 @@ describe("rejectReason", () => {
         { phaseOne: true, element: "belief" },
       ),
     ).toBeNull();
+  });
+
+  it("stops re-asking name after a bare name reply like Lou", () => {
+    const history = [{ role: "assistant", content: "What should I call you?" }];
+    expect(extractPreferredName(history, "Lou")).toBe("Lou");
+    expect(
+      needsRapportIntro(
+        { platformPhase: 1, phaseOneStep: 1, phaseOneConfirmed: false },
+        history,
+        "Lou",
+      ),
+    ).toBe(false);
+    expect(
+      rejectReason("Nice to meet you, Lou. What should I call you?", { nameKnown: true }),
+    ).toBe("name_reask");
+  });
+
+  it("captures Response Strength 0–10 before Belief Strength", () => {
+    const prior = {
+      asking: "responseStrength",
+      captured: {
+        situation: "evaluation file",
+        trigger: "Who am I to evaluate him?",
+        coping: "chest tight, shut laptop, scroll",
+      },
+    };
+    const next = advancePhaseOneState({
+      prior,
+      history: [],
+      userMessage: "In that moment it's easily a 9 out of 10 panic.",
+    });
+    expect(next.captured.responseStrength).toBe(9);
+    expect(next.asking).toBe("rule");
   });
 
   it("allows step language outside intake (goal ladders)", () => {
@@ -347,13 +373,20 @@ describe("Phase One state", () => {
     const prior = { captured: { situation: "Meeting with my manager on Monday" }, asking: "trigger" };
     const next = advancePhaseOneState({ prior, history: [], userMessage: "When she interrupted me in front of the team" });
     expect(next.captured.trigger).toMatch(/interrupted/);
-    // Order: situation → trigger → rule → belief → strength → coping
-    expect(next.asking).toBe("rule");
+    // Response-First order: situation → trigger → coping → …
+    expect(next.asking).toBe("coping");
   });
 
   it("keeps asking for strength until a number is given", () => {
     const prior = {
-      captured: { situation: "s", trigger: "t", coping: "c", rule: "r", belief: "b" },
+      captured: {
+        situation: "s",
+        trigger: "t",
+        coping: "c",
+        responseStrength: 8,
+        rule: "r",
+        belief: "b",
+      },
       asking: "strength",
     };
     expect(advancePhaseOneState({ prior, history: [], userMessage: "quite a lot" }).asking).toBe("strength");
@@ -373,7 +406,7 @@ describe("Phase One state", () => {
       userMessage: "I feel like you've asked this question quite a few times.",
     });
     expect(next.captured.coping).toMatch(/already covered/i);
-    expect(next.asking).toBe("rule");
+    expect(next.asking).toBe("responseStrength");
   });
 
   it("does not run Phase One intake on uploaded document turns", () => {
@@ -425,6 +458,7 @@ describe("Phase One state", () => {
           situation: "desk",
           trigger: "fog",
           coping: "scroll",
+          responseStrength: 8,
           rule: "if fog then phone",
         },
         asking: "rule",
@@ -443,6 +477,7 @@ describe("Phase One state", () => {
         belief: "Work is boring",
         strength: 95,
         coping: "Scroll phone 40 minutes",
+        responseStrength: 8,
       },
       asking: "summary",
     };

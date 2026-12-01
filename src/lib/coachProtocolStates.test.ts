@@ -6,11 +6,12 @@ import {
 } from "@/lib/coachProtocolStates";
 
 describe("coachProtocolStates", () => {
-  it("uses Hot Cross Bun map order", () => {
+  it("uses Response-First Dual-Pillar map order", () => {
     expect(PHASE_ONE_ELEMENTS).toEqual([
       "situation",
       "trigger",
       "coping",
+      "responseStrength",
       "rule",
       "belief",
       "strength",
