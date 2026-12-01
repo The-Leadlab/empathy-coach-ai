@@ -274,6 +274,12 @@ describe("rejectReason", () => {
       rejectReason("What would a successful resolution look like for you?", {
         protocolState: "GOAL_SETTING",
       }),
+    ).toBe("phase_two_still_probing");
+    expect(
+      rejectReason(
+        "For a short-term objective we can try: interrupt the escape so you finish the next block. Are you comfortable locking that as the Goal?",
+        { protocolState: "GOAL_SETTING" },
+      ),
     ).toBeNull();
   });
 
@@ -493,6 +499,53 @@ describe("Phase One state", () => {
     expect(turn.phaseOne?.handshakeConfirmed).toBe(true);
     expect(turn.guard?.phaseOne).toBe(false);
     expect(turn.turnInstruction).toMatch(/Phase Two/i);
+  });
+
+  it("confirms handshake from map+verify even when asking metadata is still mid-map", () => {
+    const handshake =
+      "You're noticing a loop: the pressure of the meeting triggers a racing heart and tight chest, the thought you're a fraud spikes anxiety, and shutting the laptop gives brief relief that feeds the cycle. Does that match what you're seeing?";
+    const confirm =
+      "Yes, that hits the nail right on the head. The more I avoid the meeting prep, the more terrified I become of looking like a fraud. Where do we go from here?";
+    const next = advancePhaseOneState({
+      prior: {
+        asking: "coping",
+        captured: { situation: "meeting prep dread", trigger: "looking like a fraud" },
+      },
+      history: [{ role: "assistant", content: handshake }],
+      userMessage: confirm,
+    });
+    expect(next.handshakeConfirmed).toBe(true);
+    expect(next.asking).toBe("summary");
+
+    const turn = prepareCoachTurn({
+      mode: "chat",
+      journeyContext: {
+        platformPhase: 1,
+        phaseOneStep: 2,
+        phaseOneConfirmed: false,
+        phaseOneState: { asking: "coping", captured: { situation: "meeting", trigger: "fraud" } },
+      },
+      history: [{ role: "assistant", content: handshake }],
+      userMessage: confirm,
+    });
+    expect(turn.phaseOne?.handshakeConfirmed).toBe(true);
+    expect(turn.protocolState).toBe("GOAL_SETTING");
+    expect(turn.turnInstruction).toMatch(/Phase Two/i);
+  });
+
+  it("rejects Phase One exploratory probes after handshake into Goal Setting", () => {
+    expect(
+      rejectReason(
+        "I hear you saying the laptop-shutdown gives a brief break. What's the first thing you notice when you shut the laptop and feel that relief?",
+        { protocolState: "GOAL_SETTING" },
+      ),
+    ).toBe("phase_two_still_probing");
+    expect(
+      rejectReason(
+        "Thanks — let's lock a short-term objective: interrupt the laptop-shutdown loop so you finish the next prep block. Are you comfortable locking that as the Goal?",
+        { protocolState: "GOAL_SETTING" },
+      ),
+    ).toBeNull();
   });
 });
 

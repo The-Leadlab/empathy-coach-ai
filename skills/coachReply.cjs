@@ -209,10 +209,19 @@ function isPreGoalTurn(opts = {}) {
 }
 
 const SUMMARY_VERIFY_RE =
-  /\b(does (this|that)|fit|capture|sound(?:s)? (right|accurate|fair)|have i (got|heard)|is that (right|fair|accurate|how)|am i (hearing|getting)|does that (match|describe))\b/i;
+  /\b(does (this|that)|fit|capture|sound(?:s)? (right|accurate|fair)|have i (got|heard)|is that (right|fair|accurate|how)|am i (hearing|getting)|does that (match|describe)|match what you(?:'re| are) seeing|accurately capture your situation)\b/i;
 const SUMMARY_EXPLORATORY_RE =
-  /\bwhat (happens|feels|makes|do you|would|part|usually|felt)|how (do|does|did) you|what(?:'s| is) (one|the most|most)\b/i;
+  /\bwhat (happens|feels|makes|do you|would|part|usually|felt)|how (do|does|did) you|what(?:'s| is) (one|the most|most|the first)|what(?:'s| is) the first thing\b/i;
 const STRENGTH_ASK_RE = /0\s*(to|-|–)\s*100|how strongly|out of 100|per\s?cent|%\b/i;
+
+/** True when the coach just offered a Reflective Handshake (map + verify), not a mid-map probe. */
+function isHandshakeOffer(text) {
+  const t = String(text ?? "").trim();
+  if (t.length < 80 || !SUMMARY_VERIFY_RE.test(t)) return false;
+  return /\b(thought|belief|rule|when you|trigger|scroll|laptop|panic|dread|strength|conviction|cycle|loop|map|hearing|respond)\b/i.test(
+    t,
+  );
+}
 
 /** Last interrogative sentence in a coach reply (for repeat detection). */
 function extractLastQuestion(text) {
@@ -264,6 +273,17 @@ function rejectReason(reply, opts = {}) {
     }
     if (!SUMMARY_VERIFY_RE.test(visible) && visible.length < 120) {
       return "summary_not_handshake";
+    }
+  }
+  // After handshake: ban more Phase One exploratory probes — must lock a Goal.
+  if (
+    opts.protocolState === PROTOCOL_STATES.GOAL_SETTING ||
+    opts.protocolState === PROTOCOL_STATES.MICRO_STEPPING_AND_CONFIDENCE_CHECK
+  ) {
+    const lockedGoal =
+      /\b(goal|objective|step\s*1|lock(?:ing|ed)?|comfortable (?:with|locking))\b/i.test(visible);
+    if (!lockedGoal && SUMMARY_EXPLORATORY_RE.test(visible)) {
+      return "phase_two_still_probing";
     }
   }
   // Strength turn must ask 0–100 — not another exploratory probe.
@@ -348,6 +368,8 @@ const REPEAT_COMPLAINT_RE =
 
 function detectAskedElement(assistantText) {
   const text = String(assistantText ?? "");
+  // Handshake verify beats incidental "triggers" wording inside a summary.
+  if (isHandshakeOffer(text)) return "summary";
   // Compound "rule or belief" from the LoRA — treat as belief so we don't re-fill rule forever.
   if (/\brule\b.{0,20}\bbelief\b|\bbelief\b.{0,20}\brule\b/i.test(text)) {
     if (ELEMENT_FOCUS_PATTERNS.strength.test(text)) return "strength";
@@ -485,8 +507,17 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
     captured.situation = String(presentingChallenge).slice(0, 300);
   }
 
-  // Summary is not a captured field — "yes" must exit intake, not re-ask forever.
-  if (asking === "summary" && isHandshakeConfirm(answer)) {
+  const lastAssistantContent =
+    [...(history || [])]
+      .reverse()
+      .find((m) => m && m.role === "assistant" && typeof m.content === "string")?.content || "";
+
+  // Handshake confirm: trust the previous coach reply shape, not only sticky `asking`.
+  // Model often delivers a map+verify while metadata still says coping/rule — Simon's "yes that hits the nail" must still advance.
+  if (
+    isHandshakeConfirm(answer) &&
+    (asking === "summary" || isHandshakeOffer(lastAssistantContent))
+  ) {
     captured = cleanCaptured(captured);
     return { captured, asking: "summary", handshakeConfirmed: true };
   }
@@ -497,6 +528,11 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
       captured[asking] = "(already covered — user asked not to repeat)";
     }
     captured = cleanCaptured(captured);
+    // Enough of the map is in — jump to Reflective Handshake instead of one-by-one forever.
+    const filled = Object.keys(captured).length;
+    if (filled >= 4) {
+      return { captured, asking: "summary" };
+    }
     return { captured, asking: nextMissingElement(captured) };
   }
 
@@ -1008,4 +1044,6 @@ module.exports = {
   extractPreferredName,
   needsRapportIntro,
   parseResponseStrength,
+  isHandshakeOffer,
+  isHandshakeConfirm,
 };
