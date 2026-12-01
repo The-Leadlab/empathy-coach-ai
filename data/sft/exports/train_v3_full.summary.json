@@ -1,0 +1,13 @@
+{
+  "outPath": "/Users/attia/Desktop/Paginas web/New folder/empathy-coach-ai/data/sft/exports/train_v3_full.jsonl",
+  "total": 7208,
+  "pdfBoost": 144,
+  "gold": 33,
+  "simonFb": 68,
+  "simonJun": 221,
+  "july": 958,
+  "phase3": 4183,
+  "continuedSample": 1500,
+  "builtAt": "2026-11-30T23:55:10.723Z",
+  "note": "Full V3 mix. Train from merged-v2 → merged-v3 only. Do not overwrite v2."
+}

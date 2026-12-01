@@ -1,0 +1,10 @@
+gradio>=4.44.0,<6
+torch
+transformers>=4.46.0
+accelerate
+bitsandbytes
+spaces
+fastapi
+huggingface_hub
+sentencepiece
+protobuf

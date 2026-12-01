@@ -1,0 +1,8 @@
+{
+  "outPath": "/Users/attia/Desktop/Paginas web/New folder/empathy-coach-ai/data/sft/exports/train_v3.jsonl",
+  "total": 797,
+  "synth": 64,
+  "gold": 33,
+  "julySample": 700,
+  "builtAt": "2026-11-30T22:24:32.678Z"
+}
