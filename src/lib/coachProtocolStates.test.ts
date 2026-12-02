@@ -6,13 +6,13 @@ import {
 } from "@/lib/coachProtocolStates";
 
 describe("coachProtocolStates", () => {
-  it("uses Response-First Dual-Pillar map order", () => {
+  it("asks Downward Arrow (rule) before Response Strength 0–10", () => {
     expect(PHASE_ONE_ELEMENTS).toEqual([
       "situation",
       "trigger",
       "coping",
-      "responseStrength",
       "rule",
+      "responseStrength",
       "belief",
       "strength",
     ]);

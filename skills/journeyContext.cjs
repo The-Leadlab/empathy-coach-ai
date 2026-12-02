@@ -139,7 +139,7 @@ function formatJourneyContextForPrompt(ctx) {
       lines.push(`- Phase One Step 1.2: map ${MAP_ORDER_LINE}.`);
       if (ctx.presentingChallenge) {
         lines.push(
-          "- Presenting challenge already captured — do NOT re-ask for the main situation. Ask ONE missing 1.2 element Response-First (trigger → coping → Response Strength 0–10 → rule → belief → Belief Strength 0–100%).",
+          "- Presenting challenge already captured — do NOT re-ask for the main situation. Ask ONE missing 1.2 element (trigger → coping → rule/Downward Arrow → Response Strength 0–10 → belief → Belief Strength 0–100%).",
         );
       }
       if (ctx.askedPhaseOneElements) {

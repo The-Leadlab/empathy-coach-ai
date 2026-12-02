@@ -565,6 +565,16 @@ exports.handler = async (event) => {
     );
   };
 
+  // Hard gates: never trust soft dummy/Groq on Handshake or post-YES Goal Setting (Simon Dec 2).
+  if (mode === "chat" && turn?.phaseOne?.handshakeConfirmed) {
+    console.log("Short-circuit after Handshake YES → Phase Two Goal template");
+    return templateReply();
+  }
+  if (mode === "chat" && turn?.phaseOne?.asking === "summary") {
+    console.log("Short-circuit Reflective Handshake template");
+    return templateReply();
+  }
+
   // After a bare rating answer ("Seven." / "70%"), skip the LLM and ask the next map element
   // deterministically — soft dummy/Groq replies were derailing mid-map (Louise Dec 2).
   const priorAsking = body?.journeyContext?.phaseOneState?.asking;

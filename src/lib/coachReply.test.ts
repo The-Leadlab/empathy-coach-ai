@@ -241,7 +241,6 @@ describe("rejectReason", () => {
         situation: "repetitive work scrolling",
         trigger: "I need a break from boring work",
         coping: "phone scroll 40-60 min",
-        responseStrength: 7,
       },
     };
     const next = advancePhaseOneState({ prior, history: [], userMessage: "7" });
@@ -292,22 +291,36 @@ describe("rejectReason", () => {
     ).toBe("name_reask");
   });
 
-  it("captures Response Strength 0–10 before Belief Strength", () => {
+  it("asks Downward Arrow (rule) after coping — not Response Strength yet", () => {
     const prior = {
-      asking: "responseStrength",
+      asking: "coping",
       captured: {
         situation: "evaluation file",
         trigger: "Who am I to evaluate him?",
-        coping: "chest tight, shut laptop, scroll",
       },
     };
-    const next = advancePhaseOneState({
+    const afterCoping = advancePhaseOneState({
       prior,
+      history: [],
+      userMessage: "Chest tight, shut the laptop, scroll Instagram.",
+    });
+    expect(afterCoping.captured.coping).toMatch(/chest|scroll/i);
+    expect(afterCoping.asking).toBe("rule");
+
+    const afterRule = advancePhaseOneState({
+      prior: afterCoping,
+      history: [],
+      userMessage: "If that were true it would mean I'm a fraud who shouldn't be in this role.",
+    });
+    expect(afterRule.asking).toBe("responseStrength");
+
+    const afterRs = advancePhaseOneState({
+      prior: { ...afterRule, asking: "responseStrength" },
       history: [],
       userMessage: "In that moment it's easily a 9 out of 10 panic.",
     });
-    expect(next.captured.responseStrength).toBe(9);
-    expect(next.asking).toBe("rule");
+    expect(afterRs.captured.responseStrength).toBe(9);
+    expect(afterRs.asking).toBe("belief");
   });
 
   it("rejects horizontal thought-pop re-asks once a hot thought is known", () => {
@@ -322,7 +335,7 @@ describe("rejectReason", () => {
         "It sounds like when you think about those launches, you’re convinced they were luck. What’s the first thing that pops into your mind when you see that 85–90% conviction score?",
         { phaseOne: true, element: "summary", triggerKnown: true },
       ),
-    ).toBe("thought_pop_reask");
+    ).toBe("summary_not_handshake");
     expect(
       rejectReason(
         "That dread sounds heavy. When that moment starts, what's the first thought or urge that shows up?",
@@ -515,7 +528,7 @@ describe("Phase One state", () => {
       userMessage: "I feel like you've asked this question quite a few times.",
     });
     expect(next.captured.coping).toMatch(/already covered/i);
-    expect(next.asking).toBe("responseStrength");
+    expect(next.asking).toBe("rule");
   });
 
   it("does not run Phase One intake on uploaded document turns", () => {
@@ -645,10 +658,40 @@ describe("Phase One state", () => {
     ).toBe("phase_two_still_probing");
     expect(
       rejectReason(
+        "What evidence do you have that you're incompetent versus just feeling that way in the moment?",
+        { protocolState: "GOAL_SETTING" },
+      ),
+    ).toBe("phase_two_still_probing");
+    expect(
+      rejectReason(
+        "What specific part of that map still feels the most sticky for you?",
+        { protocolState: "GOAL_SETTING" },
+      ),
+    ).toBe("phase_two_still_probing");
+    expect(
+      rejectReason(
         "Thanks — let's lock a short-term objective: interrupt the laptop-shutdown loop so you finish the next prep block. Are you comfortable locking that as the Goal?",
         { protocolState: "GOAL_SETTING" },
       ),
     ).toBeNull();
+  });
+
+  it("forces Handshake when Scenario + Thought + Belief% + Coping are ready", () => {
+    const next = advancePhaseOneState({
+      prior: {
+        asking: "strength",
+        captured: {
+          situation: "performance evaluation dread",
+          trigger: "Who am I to evaluate him?",
+          coping: "closing the laptop is my shield",
+          strength: 85,
+        },
+      },
+      history: [],
+      userMessage: "85 to 90 percent — that thought feels undeniable",
+    });
+    expect(next.captured.strength).toBe(85);
+    expect(next.asking).toBe("summary");
   });
 });
 

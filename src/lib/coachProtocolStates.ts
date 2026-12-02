@@ -7,8 +7,8 @@ export const PHASE_ONE_ELEMENTS = [
   "situation",
   "trigger",
   "coping",
-  "responseStrength",
   "rule",
+  "responseStrength",
   "belief",
   "strength",
 ] as const;

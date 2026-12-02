@@ -217,7 +217,10 @@ function isPreGoalTurn(opts = {}) {
 const SUMMARY_VERIFY_RE =
   /\b(does (this|that)|fit|capture|sound(?:s)? (right|accurate|fair)|have i (got|heard)|is that (right|fair|accurate|how)|am i (hearing|getting)|does that (match|describe)|match what you(?:'re| are) seeing|accurately capture your situation)\b/i;
 const SUMMARY_EXPLORATORY_RE =
-  /\bwhat (happens|feels|makes|do you|would|part|usually|felt)|how (do|does|did) you|what(?:'s| is) (one|the most|most|the first)|what(?:'s| is) the first thing\b/i;
+  /\bwhat (happens|feels|makes|do you|would|part|usually|felt|evidence|specific)|how (do|does|did) you|what(?:'s| is) (one|the most|most|the first)|what(?:'s| is) the first thing\b/i;
+/** Evidence / HCPR / reopen probes that must not appear after Handshake YES. */
+const PHASE_TWO_PROBE_RE =
+  /\bwhat evidence\b|\bevidence (?:do|have) you\b|\bwhat (?:specific )?part\b|\bwhat makes (?:it|that)\b|\bprove\b|\bchallenge that\b|\bversus just\b|\bkeep(?:s|ing)? you feeling\b/i;
 const STRENGTH_ASK_RE = /0\s*(to|-|–)\s*100|how strongly|out of 100|per\s?cent|%\b/i;
 
 /** True when the coach just offered a Reflective Handshake (map + verify), not a mid-map probe. */
@@ -272,23 +275,23 @@ function rejectReason(reply, opts = {}) {
   if (opts.previousAssistantReply && isRepeatQuestion(visible, opts.previousAssistantReply)) {
     return "repeat_question";
   }
-  // Reflective Handshake: must summarise + verify — not chase the last message.
+  // Reflective Handshake: must summarise + verify — never re-probe (Simon Turn 7 delay).
   if (opts.phaseOne && opts.element === "summary") {
-    if (!SUMMARY_VERIFY_RE.test(visible) && SUMMARY_EXPLORATORY_RE.test(visible)) {
-      return "summary_not_handshake";
-    }
-    if (!SUMMARY_VERIFY_RE.test(visible) && visible.length < 120) {
+    if (!SUMMARY_VERIFY_RE.test(visible)) {
       return "summary_not_handshake";
     }
   }
-  // After handshake: ban more Phase One exploratory probes — must lock a Goal.
+  // After handshake YES: must propose/lock a Goal — ban evidence / exploratory reopen (Simon Turn 10).
   if (
     opts.protocolState === PROTOCOL_STATES.GOAL_SETTING ||
     opts.protocolState === PROTOCOL_STATES.MICRO_STEPPING_AND_CONFIDENCE_CHECK
   ) {
     const lockedGoal =
       /\b(goal|objective|step\s*1|lock(?:ing|ed)?|comfortable (?:with|locking))\b/i.test(visible);
-    if (!lockedGoal && SUMMARY_EXPLORATORY_RE.test(visible)) {
+    if (
+      !lockedGoal &&
+      (SUMMARY_EXPLORATORY_RE.test(visible) || PHASE_TWO_PROBE_RE.test(visible) || /\?/.test(visible))
+    ) {
       return "phase_two_still_probing";
     }
   }
@@ -663,7 +666,7 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
   if (captured.situation === undefined && answer.split(/\s+/).length >= 12) {
     captured.situation = answer.slice(0, 300);
   }
-  // Response-First: rich trigger answers often already include body + coping (Tim/Simon eval case).
+  // Rich trigger answers often already include body + coping (Tim/Simon eval case).
   if (
     (asking === "trigger" || asking === "situation") &&
     captured.coping === undefined &&
@@ -795,7 +798,7 @@ SUMMARY / REFLECTIVE HANDSHAKE (mandatory this turn):
     ? `
 ANTI-LOOP / VERTICAL PROBE (mandatory — hot thought already known):
 - HARD BAN: do NOT re-ask "what's the first thing that pops into your mind/head" or any close rephrase once a primary automatic thought is identified.
-- After an automatic thought is named: go vertical with Downward Arrow ("If that were true, what are you afraid that would mean about you as a manager / about you?") OR finish Response Engine (body/coping/0–10) — never solicit a new surface thought.
+- After an automatic thought is named: go vertical with Downward Arrow ("If that were true, what are you afraid that would mean about you?") before asking Response Strength 0–10 — never solicit a new surface thought.
 - Do not chase isolated last-message fragments (conviction %, past launches, relief) as a fresh intake opener.`
     : "";
 
@@ -807,7 +810,7 @@ ${summaryHard}${antiLoopHard}
 
 Hard rules for this reply:
 - Ask ONLY the element above. Do not ask about rule/belief if the target is trigger, coping, or responseStrength.
-- Response-First: if they already named panic/body/scrolling, ask Response Strength (0–10) before downward-arrow / rule probes.
+- After coping is on the map: ask Downward Arrow / rule next — do NOT jump to Response Strength (0–10) until the demanding rule is named.
 - Never re-ask anything listed under Already known, even with different wording.
 - In your reflection, reuse at least two of the user's exact concrete nouns (phone, report, scroll, desk, guilt, shame, fog, timer, Instagram) — do not swap them for clinical labels.
 - Stay locked on the single presenting problem — do not open a second scenario.
