@@ -565,6 +565,26 @@ exports.handler = async (event) => {
     );
   };
 
+  // After a bare rating answer ("Seven." / "70%"), skip the LLM and ask the next map element
+  // deterministically — soft dummy/Groq replies were derailing mid-map (Louise Dec 2).
+  const priorAsking = body?.journeyContext?.phaseOneState?.asking;
+  if (
+    mode === "chat" &&
+    turn?.phaseOne &&
+    (priorAsking === "responseStrength" || priorAsking === "strength") &&
+    turn.phaseOne.asking !== priorAsking &&
+    ((priorAsking === "responseStrength" && turn.phaseOne.captured?.responseStrength != null) ||
+      (priorAsking === "strength" && turn.phaseOne.captured?.strength != null))
+  ) {
+    console.log(
+      "Short-circuit after rating capture: prior=",
+      priorAsking,
+      "next=",
+      turn.phaseOne.asking,
+    );
+    return templateReply();
+  }
+
   /** Fallback provider. After a guard rejection it gets one attempt, then the deterministic template. */
   const runFallback = async (cancelJobId, afterGuardRejection = false, providerName = "fallback") => {
     if (!fallbackConfigured()) {
@@ -621,12 +641,19 @@ exports.handler = async (event) => {
   }
 
   const vault = provider === "vault" ? resolveVaultEndpoint() : null;
-  if (vault && !vault.ready) {
-    console.log("Vault host unset; Netlify fallback is the dummy coach (RunPod left for training).");
-    return runFallback(null, false, "dummy");
+  // Prefer live RunPod when vault is selected but not ready — soft Groq "dummy" was
+  // derailing Phase One mid-map (Louise: "Seven." → "starting fresh").
+  const vaultReady = !!(vault && vault.ready);
+  if (provider === "vault" && !vaultReady) {
+    if (isRunPod && apiKey?.trim()) {
+      console.warn("Vault not ready — using RunPod for live coach instead of soft dummy.");
+    } else {
+      console.log("Vault host unset; Netlify fallback is the dummy coach (RunPod left for training).");
+      return runFallback(null, false, "dummy");
+    }
   }
 
-  if ((!apiKey || apiKey.trim() === "") && !vault?.ready) {
+  if ((!apiKey || apiKey.trim() === "") && !vaultReady) {
     if (fallbackConfigured()) {
       return runFallback(null);
     }
@@ -638,10 +665,10 @@ exports.handler = async (event) => {
       body: JSON.stringify({ error: "Avatar is currently unavailable. (API key not configured.)" }),
     };
   }
-  const requestUrl = vault ? vault.apiUrl : url;
-  const requestKey = vault ? vault.apiKey : apiKey;
+  const requestUrl = vaultReady ? vault.apiUrl : url;
+  const requestKey = vaultReady ? vault.apiKey : apiKey;
   const model =
-    vault?.model ||
+    (vaultReady && vault?.model) ||
     process.env.VLLM_MODEL ||
     (isRunPod ? "empathy-coach-qwen14" : "meta-llama/llama-3.2-3b-instruct:free");
 
@@ -778,7 +805,7 @@ exports.handler = async (event) => {
   };
 
   try {
-    const replyProvider = vault ? "vault" : isRunPod ? "runpod" : "direct";
+    const replyProvider = vaultReady ? "vault" : isRunPod ? "runpod" : "direct";
     if (!guard) {
       return okReply({ reply: stripThinking(await requestPrimary(messages)) }, replyProvider);
     }
@@ -790,6 +817,18 @@ exports.handler = async (event) => {
     return runFallback(null, true);
   } catch (err) {
     console.error("Error connecting to LLM:", err.message);
+    // Mid Phase One: prefer deterministic template over soft Groq dummy resets.
+    if (
+      turn?.phaseOne &&
+      guard?.element &&
+      guard.element !== "situation" &&
+      ["responseStrength", "strength", "rule", "belief", "summary", "coping", "trigger"].includes(
+        guard.element,
+      )
+    ) {
+      console.warn("Primary LLM failed mid Phase One — using template for element=", guard.element);
+      return templateReply();
+    }
     if (fallbackConfigured()) {
       return runFallback(null, false, provider === "vault" ? "dummy" : "fallback");
     }

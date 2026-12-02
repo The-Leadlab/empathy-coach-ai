@@ -234,6 +234,34 @@ describe("rejectReason", () => {
     expect(next.asking).toBe("summary");
   });
 
+  it("does not store bare 7 as a rule and rejects mid-map soft resets", () => {
+    const prior = {
+      asking: "rule",
+      captured: {
+        situation: "repetitive work scrolling",
+        trigger: "I need a break from boring work",
+        coping: "phone scroll 40-60 min",
+        responseStrength: 7,
+      },
+    };
+    const next = advancePhaseOneState({ prior, history: [], userMessage: "7" });
+    expect(next.captured.rule).toBeUndefined();
+    expect(next.asking).toBe("rule");
+
+    expect(
+      rejectReason("Sounds like you’re picking a number—seven. What’s the story behind that choice?", {
+        phaseOne: true,
+        element: "rule",
+      }),
+    ).toBe("midmap_reset");
+    expect(
+      rejectReason("Sounds like you’re starting fresh. What’s the main thing you’d like to focus on today?", {
+        phaseOne: true,
+        element: "belief",
+      }),
+    ).toBe("midmap_reset");
+  });
+
   it("rejects invented let-them-lead tactics during Phase One", () => {
     expect(
       rejectReason(

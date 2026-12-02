@@ -184,6 +184,9 @@ const FEELING_DISCLOSED_RE =
 /** Simon Dec 2: horizontal surface-thought re-ask once a hot thought is already known. */
 const THOUGHT_POP_REASK_RE =
   /\b(?:what(?:'s| is)|whats)\s+(?:the\s+)?(?:first\s+)?(?:thing|thought)\s+(?:that\s+)?(?:pops?|comes?|goes?)\s+(?:into|through|to)\s+(?:your\s+)?(?:mind|head)\b|\bpops?\s+into\s+your\s+(?:mind|head)\b|\bgoes?\s+through\s+your\s+mind\b|\bcomes?\s+to\s+(?:your\s+)?mind\b|\bwhat goes through your head\b/i;
+/** Soft Groq/dummy reset mid Phase One map (Louise Dec 2: "starting fresh" after "Seven"). */
+const MIDMAP_RESET_RE =
+  /\bstarting fresh\b|\bmain thing you(?:'d| would) like to focus on\b|\bstory behind that (?:choice|number)\b|\bpicking a number\b|\bwhat(?:'s| is) (?:the main thing |on your mind )?(?:you(?:'d| would) like to focus on|right now|today)\b/i;
 
 const PRE_GOAL_PROTOCOL = new Set([
   PROTOCOL_STATES.SCENARIO_EXTRACTION,
@@ -314,6 +317,15 @@ function rejectReason(reply, opts = {}) {
   ) {
     return "thought_pop_reask";
   }
+  // Mid-map soft resets from dummy/Groq ("starting fresh", "story behind that number").
+  if (
+    opts.phaseOne &&
+    opts.element &&
+    opts.element !== "situation" &&
+    MIDMAP_RESET_RE.test(visible)
+  ) {
+    return "midmap_reset";
+  }
   // Feelings already captured — ban a fresh feeling/body interview (except when asking coping, or brief reinforcement).
   if (
     opts.feelingsKnown &&
@@ -439,6 +451,15 @@ function normalizeSpokenNumbers(text) {
     (m) => WORD_NUM_0_100[m.toLowerCase()] ?? m,
   );
   return t;
+}
+
+/** True for short rating replies: "Seven.", "7", "70%", "about 80". */
+function isBareRatingAnswer(text) {
+  const t = normalizeSpokenNumbers(String(text ?? "").trim());
+  if (!t) return false;
+  return /^(?:about|around|roughly|maybe|nearly|like|id say|i'd say|i would say)?\s*(100|[1-9]?\d|10|[0-9])\s*%?\s*[.!]?\s*$/i.test(
+    t,
+  );
 }
 
 function parseStrength(text) {
@@ -620,6 +641,22 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
       return { captured, asking: "summary" };
     }
     return { captured, asking: nextMissingElement(captured) };
+  }
+
+  // Bare "Seven" / "7" / "70%" while asking rule/belief must not overwrite the cognitive slot.
+  if ((asking === "rule" || asking === "belief") && isBareRatingAnswer(answer)) {
+    if (captured.responseStrength === undefined) {
+      const rs = parseResponseStrength(answer);
+      if (rs !== null) captured.responseStrength = rs;
+    } else if (captured.strength === undefined && parseStrength(answer) !== null) {
+      const n = parseStrength(answer);
+      // Only treat as Belief Strength when clearly 0–100 styled (%, or >= 10 while RS already set).
+      if (n !== null && (/%|percent|per cent/i.test(answer) || n >= 10)) {
+        captured.strength = n;
+      }
+    }
+    captured = cleanCaptured(captured);
+    return { captured, asking: nextMissingElement(captured) === "summary" ? "summary" : asking };
   }
 
   record(asking, answer);
@@ -1161,6 +1198,7 @@ module.exports = {
   parseResponseStrength,
   parseStrength,
   normalizeSpokenNumbers,
+  isBareRatingAnswer,
   isHandshakeOffer,
   isHandshakeConfirm,
 };
