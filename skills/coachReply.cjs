@@ -181,6 +181,9 @@ const FEELING_REINFORCE_OK =
   /\b(?:still feel|feel the same|same (?:about|way)|feel(?:ing)? (?:the )?same)\b/i;
 const FEELING_DISCLOSED_RE =
   /\b(feel(?:ing|s)?|foggy|exhausted|guilt|shame|paralyz|anxious|anxiety|dread|crushing|heavy|furious|defeated|stuck|overwhelm)\b/i;
+/** Simon Dec 2: horizontal surface-thought re-ask once a hot thought is already known. */
+const THOUGHT_POP_REASK_RE =
+  /\b(?:what(?:'s| is)|whats)\s+(?:the\s+)?(?:first\s+)?(?:thing|thought)\s+(?:that\s+)?(?:pops?|comes?|goes?)\s+(?:into|through|to)\s+(?:your\s+)?(?:mind|head)\b|\bpops?\s+into\s+your\s+(?:mind|head)\b|\bgoes?\s+through\s+your\s+mind\b|\bcomes?\s+to\s+(?:your\s+)?mind\b|\bwhat goes through your head\b/i;
 
 const PRE_GOAL_PROTOCOL = new Set([
   PROTOCOL_STATES.SCENARIO_EXTRACTION,
@@ -301,6 +304,15 @@ function rejectReason(reply, opts = {}) {
   // Never re-ask name once they already gave one.
   if (opts.nameKnown && /\bwhat should i call you\b|\bwhat(?:'s| is) your name\b/i.test(visible)) {
     return "name_reask";
+  }
+  // Simon Dec 2: once a hot thought is known, ban horizontal "what pops into your mind" re-asks.
+  if (
+    opts.phaseOne &&
+    opts.triggerKnown &&
+    opts.element !== "trigger" &&
+    THOUGHT_POP_REASK_RE.test(visible)
+  ) {
+    return "thought_pop_reask";
   }
   // Feelings already captured — ban a fresh feeling/body interview (except when asking coping, or brief reinforcement).
   if (
@@ -450,7 +462,33 @@ function cleanCaptured(captured) {
   return out;
 }
 
+function hasHotThought(captured = {}) {
+  return !!(
+    (typeof captured.trigger === "string" && captured.trigger.trim()) ||
+    (typeof captured.rule === "string" && captured.rule.trim()) ||
+    (typeof captured.belief === "string" && captured.belief.trim())
+  );
+}
+
+/**
+ * Simon Dec 2 automated Handshake trigger:
+ * Scenario + Hot Thought + Belief Strength + Coping → force Reflective Handshake
+ * (even if responseStrength / rule / belief slots still empty).
+ */
+function isHandshakeMapReady(captured = {}) {
+  return !!(
+    typeof captured.situation === "string" &&
+    captured.situation.trim() &&
+    hasHotThought(captured) &&
+    typeof captured.strength === "number" &&
+    captured.strength >= 0 &&
+    typeof captured.coping === "string" &&
+    captured.coping.trim()
+  );
+}
+
 function nextMissingElement(captured) {
+  if (isHandshakeMapReady(captured)) return "summary";
   return PHASE_ONE_ELEMENTS.find((el) => captured[el] === undefined) ?? "summary";
 }
 
@@ -555,6 +593,16 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
       captured.responseStrength = rs;
     }
   }
+  // Belief Strength often arrives mid-map ("85–90% conviction") while asking ≠ strength.
+  if (captured.strength === undefined) {
+    const n = parseStrength(answer);
+    if (
+      n !== null &&
+      /\b(conviction|believe|belief|percent|per cent|%|\/\s*100|out of 100|undeniable)\b/i.test(answer)
+    ) {
+      captured.strength = n;
+    }
+  }
 
   captured = cleanCaptured(captured);
   return { captured, asking: nextMissingElement(captured) };
@@ -587,8 +635,8 @@ const ELEMENT_ASK = {
     "how they are responding — emotion/body and what they do or avoid next (e.g. phone, scrolling) — Response Engine before cognitive rules",
   responseStrength:
     "Response Strength: how intense that physical/emotional wave feels in the moment, from 0 to 10",
-  rule: "only if still unclear: a light 'if… then…' assumption in everyday words — not clinical jargon",
-  belief: "only if still unclear: the self-evaluation underneath (e.g. not good enough) in their words",
+  rule: "Downward Arrow (vertical): if that hot thought were true, what are they afraid that would mean about them — not a new surface thought",
+  belief: "only if still thin: the self-evaluation underneath in their words — keep probing meaning, never re-ask what pops into their head",
   strength: "Belief Strength: how strongly they believe that thought/rule right now, from 0 to 100",
   summary:
     "Reflective Handshake: situation → thought/rule → Belief Strength → somatic/response → Response Strength → coping, then ask if it fits",
@@ -633,6 +681,7 @@ function phaseOneTurnInstruction(state) {
     .map(([k, v]) => `${k}: ${v}`)
     .join("; ");
   const asking = state.asking || "trigger";
+  const thoughtKnown = hasHotThought(captured);
   const example =
     asking === "summary"
       ? `${buildHandshakeDraft(captured)} Does this summary accurately capture your situation and cycle?`
@@ -642,7 +691,9 @@ function phaseOneTurnInstruction(state) {
           ? "When that panic hits, how intense does that physical wave of dread feel in that exact moment, from 0 to 10?"
           : asking === "coping"
             ? "When that thought shows up, what do you notice in your body, and what do you tend to do next?"
-            : "When that moment starts, what's the first thought or urge that shows up?";
+            : asking === "rule" || asking === "belief"
+              ? "If that thought were true, what are you afraid that would mean about you?"
+              : "When that moment starts, what's the first thought or urge that shows up?";
 
   const summaryHard =
     asking === "summary"
@@ -650,16 +701,24 @@ function phaseOneTurnInstruction(state) {
 SUMMARY / REFLECTIVE HANDSHAKE (mandatory this turn):
 - Your reply MUST map: situation → demanding rule/hot thought (+ Belief Strength %) → somatic/emotional response (+ Response Strength 0–10) → coping escape — in their words.
 - End with ONE verification question only (e.g. "Does this summary accurately capture your situation and cycle?").
-- HARD BAN: "what happens when…", "what feels most…", "what part of…", or any new probe about the last message.
+- HARD BAN: "what happens when…", "what feels most…", "what part of…", "what pops into your mind…", or any new probe about the last message.
 - Do NOT open a new topic. Do NOT set a Goal yet — wait for their yes.
 - After they confirm, the next turn MUST lock a Goal for this same problem — conceptualisation is finished.`
       : "";
+
+  const antiLoopHard = thoughtKnown
+    ? `
+ANTI-LOOP / VERTICAL PROBE (mandatory — hot thought already known):
+- HARD BAN: do NOT re-ask "what's the first thing that pops into your mind/head" or any close rephrase once a primary automatic thought is identified.
+- After an automatic thought is named: go vertical with Downward Arrow ("If that were true, what are you afraid that would mean about you as a manager / about you?") OR finish Response Engine (body/coping/0–10) — never solicit a new surface thought.
+- Do not chase isolated last-message fragments (conviction %, past launches, relief) as a fresh intake opener.`
+    : "";
 
   return `# This turn
 Ask about: ${ELEMENT_ASK[asking] || ELEMENT_ASK.trigger}
 Already known (do not ask again): ${known || "nothing yet"}
 North Star: enrich the single presenting problem toward Handshake → Goal. Do not chase only the last message; never repeat your previous question.
-${summaryHard}
+${summaryHard}${antiLoopHard}
 
 Hard rules for this reply:
 - Ask ONLY the element above. Do not ask about rule/belief if the target is trigger, coping, or responseStrength.
@@ -670,7 +729,8 @@ Hard rules for this reply:
 - Exactly one question mark in the whole reply. Never invent races, runs, hobbies, or events the user did not name.
 - If coping/feelings/body are already known and you are deepening thoughts or rules/beliefs: do NOT reopen "how do you feel?" — brief "still feel the same?" is OK, then advance.
 - Do not jump to core beliefs before situation, thought, emotion/body, and behaviour are on the table.
-- If asking about trigger/thought: deepen meaning or evidence of THEIR thought — do not skim and jump ahead.
+- If asking about trigger/thought and none is known yet: gather THEIR first thought — once named, never re-ask it; deepen meaning next.
+- When Scenario + Hot Thought + Belief Strength + Coping are already mapped: deliver Reflective Handshake now — do not keep probing.
 - Never invent a Tim scenario, panic-button framing, stock training story, or workplace facts they did not say.
 - HARD BAN: inventing tactics or role-reversals the user did not raise (e.g. "what if you let them lead the conversation", "step back and let them take over"). Stay on the situation they named (e.g. delivering the evaluation / their dread at the file).
 - HARD BAN: goals, shared goals, feedback goals, ladders, target outcomes — Reflective Handshake is not done yet.
@@ -701,8 +761,8 @@ const TEMPLATE_QUESTIONS = {
   coping: "When that thought shows up, what do you notice in your body, and what do you tend to do next?",
   responseStrength:
     "When that panic hits, how intense does that physical wave feel in that exact moment, from 0 to 10?",
-  rule: "In that moment, is there a simple 'if… then…' assumption you notice — in your own words?",
-  belief: "What does that moment seem to say about you, in your own words?",
+  rule: "If that thought were true, what are you afraid that would mean about you?",
+  belief: "What are you afraid that would say about you, in your own words?",
   strength: "On a scale from 0 to 100%, how strongly do you believe that thought right now?",
   summary: "Does this summary accurately capture your situation and cycle?",
   general: "What feels most important for us to focus on next?",
@@ -742,6 +802,9 @@ function templatedReply({ element, crisis, captured, protocolState } = {}) {
   }
   if (element === "responseStrength") {
     return `That reaction sounds intense. ${TEMPLATE_QUESTIONS.responseStrength}`;
+  }
+  if (element === "rule" || element === "belief") {
+    return `That thought lands hard. ${TEMPLATE_QUESTIONS[element]}`;
   }
   return `Thank you for sharing that. ${TEMPLATE_QUESTIONS[element] || TEMPLATE_QUESTIONS.general}`;
 }
@@ -976,6 +1039,7 @@ function prepareCoachTurn({ mode, journeyContext, possibleCrisisLanguage, histor
     (typeof capturedForFeel?.coping === "string" && capturedForFeel.coping.trim()) ||
     FEELING_DISCLOSED_RE.test(userBlob)
   );
+  const triggerKnown = hasHotThought(capturedForFeel || {});
 
   const previousAssistantReply = [...(history || [])]
     .reverse()
@@ -992,6 +1056,7 @@ function prepareCoachTurn({ mode, journeyContext, possibleCrisisLanguage, histor
       element: phaseOne?.asking ?? null,
       protocolState,
       feelingsKnown,
+      triggerKnown,
       nameKnown,
       previousAssistantReply: previousAssistantReply || null,
       crisis,
@@ -1032,6 +1097,8 @@ module.exports = {
   advancePhaseOneState,
   mergeStateUpdate,
   nextMissingElement,
+  hasHotThought,
+  isHandshakeMapReady,
   isPhaseOneIntake,
   phaseOneTurnInstruction,
   REGENERATE_REMINDER,

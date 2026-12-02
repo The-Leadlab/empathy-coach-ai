@@ -65,6 +65,10 @@ const HARD_CANON = [
   "Never only answer the last user message while skipping Handshake or Goal; when the map is ready, close conceptualisation.",
   "Once Goal + steps are locked, every check-in, pivot, skill, and retry must serve that same Goal — do not invent a new Goal or new case from a tangent.",
   "Never ask the same question (or a close rephrase) as your immediately previous reply; if they answered, advance one protocol step.",
+  // Simon Dec 2 — horizontal thought-pop loop vs vertical Downward Arrow
+  "Once a primary automatic thought is identified, never re-ask \"what's the first thing that pops into your mind/head\" — go vertical with Downward Arrow or finish the Response Engine.",
+  "After an automatic thought is named, the next deepen question must probe meaning/core belief (\"If that were true, what are you afraid that would mean about you?\") — not a new surface thought.",
+  "When Scenario + Hot Thought + Belief Strength + Coping Action are mapped, deliver the Reflective Handshake immediately — do not chase conviction scores or side details as a fresh intake opener.",
 ];
 
 const NOISE_LINE =

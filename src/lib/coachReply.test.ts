@@ -254,6 +254,53 @@ describe("rejectReason", () => {
     expect(next.asking).toBe("rule");
   });
 
+  it("rejects horizontal thought-pop re-asks once a hot thought is known", () => {
+    expect(
+      rejectReason(
+        "It sounds like shutting the laptop feels safe. What’s the first thing that pops into your mind when you close the screen?",
+        { phaseOne: true, element: "rule", triggerKnown: true },
+      ),
+    ).toBe("thought_pop_reask");
+    expect(
+      rejectReason(
+        "It sounds like when you think about those launches, you’re convinced they were luck. What’s the first thing that pops into your mind when you see that 85–90% conviction score?",
+        { phaseOne: true, element: "summary", triggerKnown: true },
+      ),
+    ).toBe("thought_pop_reask");
+    expect(
+      rejectReason(
+        "That dread sounds heavy. When that moment starts, what's the first thought or urge that shows up?",
+        { phaseOne: true, element: "trigger", triggerKnown: false },
+      ),
+    ).toBeNull();
+    expect(
+      rejectReason(
+        "That thought lands hard. If that were true, what are you afraid that would mean about you as a manager?",
+        { phaseOne: true, element: "rule", triggerKnown: true },
+      ),
+    ).toBeNull();
+  });
+
+  it("forces Reflective Handshake when Scenario + Thought + Belief% + Coping are mapped", () => {
+    const prior = {
+      asking: "belief",
+      captured: {
+        situation: "performance evaluation dread at the file",
+        trigger: "Who am I to evaluate him?",
+        coping: "chest tight, shut laptop, scroll until panic dies down",
+        responseStrength: 9,
+      },
+    };
+    const next = advancePhaseOneState({
+      prior,
+      history: [],
+      userMessage:
+        "I did lead two major project launches last year that went really well. But as soon as I sit at that file, those past wins feel like flukes. That 85 or 90% conviction that I'm just an imposter completely wipes them out.",
+    });
+    expect(next.captured.strength).toBe(90);
+    expect(next.asking).toBe("summary");
+  });
+
   it("allows step language outside intake (goal ladders)", () => {
     expect(rejectReason("Your next step could be one short conversation. Does that feel doable?", {})).toBeNull();
   });
