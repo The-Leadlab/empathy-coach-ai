@@ -394,11 +394,59 @@ function detectAskedElement(assistantText) {
   return null;
 }
 
+/** Spoken digits from voice dictation ("nine", "seventy") → number string. */
+const WORD_NUM_0_100 = {
+  zero: "0",
+  one: "1",
+  two: "2",
+  three: "3",
+  four: "4",
+  five: "5",
+  six: "6",
+  seven: "7",
+  eight: "8",
+  nine: "9",
+  ten: "10",
+  eleven: "11",
+  twelve: "12",
+  thirteen: "13",
+  fourteen: "14",
+  fifteen: "15",
+  sixteen: "16",
+  seventeen: "17",
+  eighteen: "18",
+  nineteen: "19",
+  twenty: "20",
+  thirty: "30",
+  forty: "40",
+  fifty: "50",
+  sixty: "60",
+  seventy: "70",
+  eighty: "80",
+  ninety: "90",
+  hundred: "100",
+};
+
+function normalizeSpokenNumbers(text) {
+  let t = String(text ?? "");
+  // "seventy five" / "seventy-five" → 75
+  t = t.replace(
+    /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\s-]+)(one|two|three|four|five|six|seven|eight|nine)\b/gi,
+    (_, tens, ones) => String(Number(WORD_NUM_0_100[tens.toLowerCase()]) + Number(WORD_NUM_0_100[ones.toLowerCase()])),
+  );
+  t = t.replace(
+    /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/gi,
+    (m) => WORD_NUM_0_100[m.toLowerCase()] ?? m,
+  );
+  return t;
+}
+
 function parseStrength(text) {
-  const t = String(text ?? "").trim();
+  const t = normalizeSpokenNumbers(String(text ?? "").trim());
   if (!t) return null;
   // Explicit marker — always trusted (any length).
-  const explicit = t.match(/\b(100|[1-9]?\d)\s*(%|percent|per cent|\/\s*100|out of 100)\b/i);
+  // No trailing \b after "%": word-boundary fails at end of "70%" (Louise Dec 2 loop).
+  const explicit = t.match(/\b(100|[1-9]?\d)\s*(?:%|percent\b|per cent\b|\/\s*100\b|out of 100\b)/i);
   if (explicit) return Number(explicit[1]);
   // Count nouns with bare numbers — "3 clients" is not a belief rating.
   if (/\b(clients?|hours?|days?|people|weeks?|months?|emails?|tasks?)\b/i.test(t)) return null;
@@ -414,7 +462,7 @@ function parseStrength(text) {
   if (cues.length) return Number(cues[cues.length - 1][1]);
   // Short rating answers only: "80", "about 80", "I'd say 70".
   if (t.split(/\s+/).length > 8) return null;
-  const soft = t.match(/^(?:about|around|roughly|maybe|nearly|like|id say|i'd say|i would say)?\s*(100|[1-9]?\d)\s*[.!]?\s*$/i);
+  const soft = t.match(/^(?:about|around|roughly|maybe|nearly|like|id say|i'd say|i would say)?\s*(100|[1-9]?\d)\s*%?\s*[.!]?\s*$/i);
   if (soft) return Number(soft[1]);
   const about = t.match(/\b(?:about|around|roughly|maybe|nearly|say)\s+(100|[1-9]?\d)\b/i);
   if (about) return Number(about[1]);
@@ -423,7 +471,7 @@ function parseStrength(text) {
 
 /** Response Strength / distress intensity on 0–10 (Simon Dual-Pillar). */
 function parseResponseStrength(text) {
-  const t = String(text ?? "").trim();
+  const t = normalizeSpokenNumbers(String(text ?? "").trim());
   if (!t) return null;
   const slash = t.match(/\b(10|[0-9])\s*(?:\/\s*10|out of\s*10)\b/i);
   if (slash) return Number(slash[1]);
@@ -1111,6 +1159,8 @@ module.exports = {
   extractPreferredName,
   needsRapportIntro,
   parseResponseStrength,
+  parseStrength,
+  normalizeSpokenNumbers,
   isHandshakeOffer,
   isHandshakeConfirm,
 };

@@ -10,6 +10,8 @@ const {
   fallbackExtractReply,
   rejectReason,
   advancePhaseOneState,
+  parseStrength,
+  parseResponseStrength,
   mergeStateUpdate,
   isPhaseOneIntake,
   finalizeCoachReply,
@@ -203,6 +205,32 @@ describe("rejectReason", () => {
         "Honestly, in that moment when I'm sitting at my desk looking at the file, it feels like a 100. It feels like an undeniable fact. Even right now just talking about it to you, it's easily an 85 or 90.",
     });
     expect(next.captured.strength).toBe(90);
+    expect(next.asking).toBe("summary");
+  });
+
+  it("accepts bare 70% and spoken word numbers (Louise voice dictation)", () => {
+    expect(parseStrength("70%")).toBe(70);
+    expect(parseStrength("70")).toBe(70);
+    expect(parseStrength("seventy")).toBe(70);
+    expect(parseStrength("Seventy percent")).toBe(70);
+    expect(parseStrength("seventy five")).toBe(75);
+    expect(parseResponseStrength("nine")).toBe(9);
+    expect(parseResponseStrength("easily a nine")).toBe(9);
+    expect(parseResponseStrength("nine out of ten")).toBe(9);
+
+    const prior = {
+      asking: "strength",
+      captured: {
+        situation: "eval dread",
+        trigger: "Who am I",
+        coping: "scroll",
+        responseStrength: 9,
+        rule: "if not in control",
+        belief: "imposter",
+      },
+    };
+    const next = advancePhaseOneState({ prior, history: [], userMessage: "70%" });
+    expect(next.captured.strength).toBe(70);
     expect(next.asking).toBe("summary");
   });
 
