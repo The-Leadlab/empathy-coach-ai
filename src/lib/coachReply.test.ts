@@ -693,6 +693,47 @@ describe("Phase One state", () => {
     expect(next.captured.strength).toBe(85);
     expect(next.asking).toBe("summary");
   });
+
+  it("binary Handshake gate: YES locks Phase Two; NO asks one clarify", () => {
+    const prior = {
+      asking: "summary" as const,
+      captured: {
+        situation: "performance evaluation dread",
+        trigger: "Who am I to evaluate him?",
+        coping: "closing the laptop is my shield",
+        strength: 90,
+      },
+    };
+    const yes = advancePhaseOneState({ prior, history: [], userMessage: "YES" });
+    expect(yes.handshakeConfirmed).toBe(true);
+    expect(yes.handshakeClarify).toBeUndefined();
+
+    const no = advancePhaseOneState({ prior, history: [], userMessage: "No, not quite" });
+    expect(no.handshakeClarify).toBe(true);
+    expect(no.handshakeConfirmed).toBeUndefined();
+    expect(no.asking).toBe("summary");
+
+    const turnNo = prepareCoachTurn({
+      mode: "chat",
+      journeyContext: {
+        platformPhase: 1,
+        phaseOneStep: 3,
+        phaseOneConfirmed: false,
+        phaseOneState: prior,
+      },
+      history: [
+        {
+          role: "assistant",
+          content:
+            "You're noticing a loop: the evaluation file triggers 'who am I', panic hits, and closing the laptop is your shield. Does this capture how the cycle works for you — yes or no?",
+        },
+      ],
+      userMessage: "Nope, that misses it",
+    });
+    expect(turnNo.phaseOne?.handshakeClarify).toBe(true);
+    expect(turnNo.protocolState).toBe("FORMULATION_SUMMARY_CONFIRMATION");
+    expect(templatedReply({ handshakeClarify: true })).toMatch(/Which part doesn't fit/i);
+  });
 });
 
 describe("finalizeCoachReply", () => {

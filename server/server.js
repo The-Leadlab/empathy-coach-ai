@@ -301,6 +301,7 @@ app.post("/api/chat", async (req, res) => {
           crisis: guard.crisis,
           captured: turn?.phaseOne?.captured,
           protocolState: guard.protocolState || turn?.protocolState,
+          handshakeClarify: !!(turn?.phaseOne?.handshakeClarify || guard.handshakeClarify),
         }),
         stateUpdate: null,
       };

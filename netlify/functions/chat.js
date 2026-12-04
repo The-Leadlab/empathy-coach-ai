@@ -559,15 +559,20 @@ exports.handler = async (event) => {
           crisis: guard?.crisis,
           captured: turn?.phaseOne?.captured,
           protocolState: guard?.protocolState || turn?.protocolState,
+          handshakeClarify: !!(turn?.phaseOne?.handshakeClarify || guard?.handshakeClarify),
         }),
       },
       "template",
     );
   };
 
-  // Hard gates: never trust soft dummy/Groq on Handshake or post-YES Goal Setting (Simon Dec 2).
+  // Hard gates: never trust soft dummy/Groq on Handshake binary (Simon Dec 2 weekly).
   if (mode === "chat" && turn?.phaseOne?.handshakeConfirmed) {
-    console.log("Short-circuit after Handshake YES → Phase Two Goal template");
+    console.log("Short-circuit Handshake gate=1 → Phase Two Goal template");
+    return templateReply();
+  }
+  if (mode === "chat" && turn?.phaseOne?.handshakeClarify) {
+    console.log("Short-circuit Handshake gate=0 → clarify template");
     return templateReply();
   }
   if (mode === "chat" && turn?.phaseOne?.asking === "summary") {

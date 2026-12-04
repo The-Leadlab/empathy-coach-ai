@@ -103,12 +103,13 @@ Do not re-ask known elements (accept informal answers). Do not chase a new tange
 HARD BAN this state: goals, shared goals, ladders, techniques, Tasks, HCPR/DTR dumps.`;
 
     case PROTOCOL_STATES.FORMULATION_SUMMARY_CONFIRMATION:
-      return `# Protocol state: FORMULATION_SUMMARY_CONFIRMATION (STATE 3 — hard gate / Reflective Handshake)
+      return `# Protocol state: FORMULATION_SUMMARY_CONFIRMATION (STATE 3 — binary Reflective Handshake)
 This is conceptualisation close — NOT another probe on the last message.
 Present a short plain-language Two-Pillar + maintenance-loop summary using ONLY what this user said. Never invent a training scenario or workplace story they did not share.
-End with ONE verification question ("Does that fit how things are working for you right now?").
-HARD BAN: "what happens when…", "what feels most…", goal/ladder asks, new topics, repeating your previous question. If they correct one part, update that part only.
-After their yes you MUST enter Goal setting for this same problem — do not keep mapping.`;
+End with ONE binary verification question ("Does this capture how the cycle works for you — yes or no?").
+Gate = 1 (yes/exact/that fits): enter Goal setting for this same problem immediately — do not keep mapping or evidence-test.
+Gate = 0 (no/not quite): ask which single map piece is wrong; do not open goals or a new scenario.
+HARD BAN: "what happens when…", "what feels most…", goal/ladder asks, new topics, repeating your previous question.`;
 
     case PROTOCOL_STATES.GOAL_SETTING:
       return `# Protocol state: GOAL_SETTING (STATE 4) — Simon Goal lock (26 Nov)

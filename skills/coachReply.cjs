@@ -568,12 +568,21 @@ function nextMissingElement(captured) {
 const HANDSHAKE_CONFIRM_RE =
   /^\s*(yes|yeah|yep|yup|correct|exactly|right|true|sure|ok|okay|agreed)\b|\b(yes|yeah|yep)\b.{0,40}\b(does|it does|that's right|that is right|exactly|capture|sound|fit|move on)\b|\b(that's right|that is right|sounds right|you've got it|spot on|that's it|that captures|that describes|move on)\b/i;
 
+/** Binary gate 0 — map does not fit (Simon Dec 2 weekly: verification reject → clarify, don't reopen Phase One probes). */
 const HANDSHAKE_REJECT_RE =
-  /\b(not quite|not really|nope|missing|wrong|incorrect|doesn't fit|does not fit|not accurate)\b/i;
+  /\b(not quite|not really|nope|missing|wrong|incorrect|doesn't fit|does not fit|not accurate|doesn't capture|does not capture)\b|^\s*no\b/i;
+
+function isHandshakeReject(text) {
+  const t = String(text ?? "").trim();
+  if (!t) return false;
+  // Prefer confirm when both signals appear ("yes but not quite the scroll part" stays reject).
+  if (HANDSHAKE_REJECT_RE.test(t)) return true;
+  return false;
+}
 
 function isHandshakeConfirm(text) {
   const t = String(text ?? "").trim();
-  if (!t || HANDSHAKE_REJECT_RE.test(t)) return false;
+  if (!t || isHandshakeReject(t)) return false;
   return HANDSHAKE_CONFIRM_RE.test(t);
 }
 
@@ -622,14 +631,17 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
       .reverse()
       .find((m) => m && m.role === "assistant" && typeof m.content === "string")?.content || "";
 
-  // Handshake confirm: trust the previous coach reply shape, not only sticky `asking`.
-  // Model often delivers a map+verify while metadata still says coping/rule — Simon's "yes that hits the nail" must still advance.
-  if (
-    isHandshakeConfirm(answer) &&
-    (asking === "summary" || isHandshakeOffer(lastAssistantContent))
-  ) {
-    captured = cleanCaptured(captured);
-    return { captured, asking: "summary", handshakeConfirmed: true };
+  // Binary Handshake gate (Simon Dec 2 weekly): 1 = lock Phase Two; 0 = one clarify ask, stay on map.
+  // Trust previous coach reply shape, not only sticky `asking` (model often offers map+verify while metadata lags).
+  if (asking === "summary" || isHandshakeOffer(lastAssistantContent)) {
+    if (isHandshakeConfirm(answer)) {
+      captured = cleanCaptured(captured);
+      return { captured, asking: "summary", handshakeConfirmed: true };
+    }
+    if (isHandshakeReject(answer)) {
+      captured = cleanCaptured(captured);
+      return { captured, asking: "summary", handshakeClarify: true };
+    }
   }
 
   // User called out a re-ask — do not store the complaint as the answer; skip ahead.
@@ -772,7 +784,7 @@ function phaseOneTurnInstruction(state) {
   const thoughtKnown = hasHotThought(captured);
   const example =
     asking === "summary"
-      ? `${buildHandshakeDraft(captured)} Does this summary accurately capture your situation and cycle?`
+      ? `${buildHandshakeDraft(captured)} Does this capture how the cycle works for you — yes or no?`
       : asking === "strength"
         ? "On a scale from 0 to 100%, how strongly do you believe that thought when you're sitting with it?"
         : asking === "responseStrength"
@@ -788,7 +800,7 @@ function phaseOneTurnInstruction(state) {
       ? `
 SUMMARY / REFLECTIVE HANDSHAKE (mandatory this turn):
 - Your reply MUST map: situation → demanding rule/hot thought (+ Belief Strength %) → somatic/emotional response (+ Response Strength 0–10) → coping escape — in their words.
-- End with ONE verification question only (e.g. "Does this summary accurately capture your situation and cycle?").
+- End with ONE binary verification question only (e.g. "Does this capture how the cycle works for you — yes or no?").
 - HARD BAN: "what happens when…", "what feels most…", "what part of…", "what pops into your mind…", or any new probe about the last message.
 - Do NOT open a new topic. Do NOT set a Goal yet — wait for their yes.
 - After they confirm, the next turn MUST lock a Goal for this same problem — conceptualisation is finished.`
@@ -852,7 +864,9 @@ const TEMPLATE_QUESTIONS = {
   rule: "If that thought were true, what are you afraid that would mean about you?",
   belief: "What are you afraid that would say about you, in your own words?",
   strength: "On a scale from 0 to 100%, how strongly do you believe that thought right now?",
-  summary: "Does this summary accurately capture your situation and cycle?",
+  summary: "Does this capture how the cycle works for you — yes or no?",
+  handshakeClarify:
+    "Which part doesn't fit yet — the trigger, the hot thought, what you do next, or how strong it feels?",
   general: "What feels most important for us to focus on next?",
 };
 
@@ -863,9 +877,13 @@ Briefly summarise what matters from the document for their coaching situation, s
 const CRISIS_TEMPLATE =
   "I'm really sorry things feel this heavy. When you say that, do you mean you're having thoughts of ending your life, or is it more a way of saying how bad this feels right now?";
 
-function templatedReply({ element, crisis, captured, protocolState } = {}) {
+function templatedReply({ element, crisis, captured, protocolState, handshakeClarify } = {}) {
   if (crisis) return CRISIS_TEMPLATE;
-  // After Reflective Handshake — never fall back to a vague "what feels important" probe.
+  // Binary gate 0: verification failed — one clarifying ask, do not reopen exploratory Phase One.
+  if (handshakeClarify) {
+    return `Thanks for flagging that — I want the map to fit you. ${TEMPLATE_QUESTIONS.handshakeClarify}`;
+  }
+  // Binary gate 1 (YES) → Phase Two Goal lock — never fall back to a vague probe.
   if (
     protocolState === PROTOCOL_STATES.GOAL_SETTING ||
     protocolState === PROTOCOL_STATES.MICRO_STEPPING_AND_CONFIDENCE_CHECK
@@ -949,12 +967,17 @@ function withRegenerateReminder(messages) {
  * Decides, before the model runs, how this turn's reply is checked and (in Phase One intake)
  * which element to ask about.
  */
-const HANDSHAKE_DONE_INSTRUCTION = `# This turn — July Simon after handshake (enter Phase Two)
-The user just confirmed your Phase One summary. Do NOT re-summarize or ask if it captures things again. Do NOT probe the last message as if Phase One continues.
-Affirm briefly, then move into Phase Two / Action Plan: propose a clear **short-term objective (Goal)** grounded in what they said (break the phone/scroll loop, finish the report, etc.), and ask if they are comfortable with that objective or want to adjust it.
+const HANDSHAKE_DONE_INSTRUCTION = `# This turn — binary Handshake gate = 1 (enter Phase Two)
+The user just confirmed your Phase One summary (verification + acceptance). Do NOT re-summarize or ask if it captures things again. Do NOT probe evidence or reopen Phase One.
+Affirm briefly, then move into Phase Two / Action Plan: propose a clear **short-term objective (Goal)** grounded in what they said (break the phone/scroll loop, finish the report, etc.), and ask if they are comfortable locking that objective.
 Write the objective in plain locked language — do not only ask an open "what would success look like?" with no proposed lock.
 If they already named steps or said "lock it" / "keep the plan" / "deal": restate Step 1… in writing, then ONE when/comfort question — never ask "what's the first step?" again.
 This Goal becomes the North Star: later check-ins and pivots must return to it, not invent a new case.`;
+
+const HANDSHAKE_CLARIFY_INSTRUCTION = `# This turn — binary Handshake gate = 0 (map not accepted)
+The user said the Reflective Handshake does NOT fit. Stay in Phase One conceptualisation.
+Ask ONE clarifying question about which map piece is wrong (trigger, hot thought, coping, or strength). Update only that piece.
+HARD BAN: goals, evidence-testing, "what pops into your mind", starting a new scenario, or pretending they confirmed.`;
 
 const RAPPORT_INTRO_INSTRUCTION = `# This turn — soft start (get to know them)
 Do NOT start Phase One mapping, Hot Cross Bun, rules, beliefs, ladders, or goals yet.
@@ -1091,6 +1114,26 @@ function prepareCoachTurn({ mode, journeyContext, possibleCrisisLanguage, histor
     };
   }
 
+  if (phaseOne?.handshakeClarify) {
+    const previousAssistantReply = [...(history || [])]
+      .reverse()
+      .find((m) => m && m.role === "assistant" && typeof m.content === "string")?.content;
+    return {
+      phaseOne: { ...phaseOne, handshakeClarify: true, asking: "summary" },
+      protocolState: PROTOCOL_STATES.FORMULATION_SUMMARY_CONFIRMATION,
+      turnInstruction: HANDSHAKE_CLARIFY_INSTRUCTION,
+      guard: {
+        jsonMode: false,
+        phaseOne: true,
+        element: "summary",
+        handshakeClarify: true,
+        protocolState: PROTOCOL_STATES.FORMULATION_SUMMARY_CONFIRMATION,
+        previousAssistantReply: previousAssistantReply || null,
+        crisis,
+      },
+    };
+  }
+
   // Enrich context with live Phase One asking so protocol state resolves correctly mid-map.
   const ctxForProtocol = {
     ...(journeyContext || {}),
@@ -1204,4 +1247,5 @@ module.exports = {
   isBareRatingAnswer,
   isHandshakeOffer,
   isHandshakeConfirm,
+  isHandshakeReject,
 };
