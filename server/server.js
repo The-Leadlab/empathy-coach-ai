@@ -275,6 +275,38 @@ app.post("/api/chat", async (req, res) => {
       console.log("LLM chat request estTokens=", estimateMessagesTokens(messages));
     }
     const sampling = buildSamplingParams(mode, { summaryTurn: turn?.phaseOne?.asking === "summary" });
+    const okJson = (out) =>
+      res.json({
+        reply: out.reply,
+        stateUpdate: out.stateUpdate ?? null,
+        phaseOne: turn.phaseOne ? mergeStateUpdate(turn.phaseOne, out.stateUpdate) : null,
+        protocolState: turn.protocolState ?? null,
+      });
+    const templateOut = () => ({
+      reply: templatedReply({
+        element: guard?.element,
+        crisis: guard?.crisis,
+        captured: turn?.phaseOne?.captured,
+        protocolState: guard?.protocolState || turn?.protocolState,
+        handshakeClarify: !!(turn?.phaseOne?.handshakeClarify || guard?.handshakeClarify),
+      }),
+      stateUpdate: null,
+    });
+
+    // Hard gates: never trust the LLM on Handshake binary (parity with netlify/functions/chat.js).
+    if (mode === "chat" && turn?.phaseOne?.handshakeConfirmed) {
+      console.log("Short-circuit Handshake gate=1 → Phase Two Goal template");
+      return okJson(templateOut());
+    }
+    if (mode === "chat" && turn?.phaseOne?.handshakeClarify) {
+      console.log("Short-circuit Handshake gate=0 → clarify template");
+      return okJson(templateOut());
+    }
+    if (mode === "chat" && turn?.phaseOne?.asking === "summary") {
+      console.log("Short-circuit Reflective Handshake template");
+      return okJson(templateOut());
+    }
+
     const generate = async (isRetry) => {
       const response = await axios.post(
         VLLM_API_URL,
@@ -293,24 +325,8 @@ app.post("/api/chat", async (req, res) => {
     };
 
     if (!guard) return res.json({ reply: stripThinking(await generate(false)) });
-    const out =
-      (await runGuarded(generate, guard)) ??
-      {
-        reply: templatedReply({
-          element: guard.element,
-          crisis: guard.crisis,
-          captured: turn?.phaseOne?.captured,
-          protocolState: guard.protocolState || turn?.protocolState,
-          handshakeClarify: !!(turn?.phaseOne?.handshakeClarify || guard.handshakeClarify),
-        }),
-        stateUpdate: null,
-      };
-    res.json({
-      reply: out.reply,
-      stateUpdate: out.stateUpdate ?? null,
-      phaseOne: turn.phaseOne ? mergeStateUpdate(turn.phaseOne, out.stateUpdate) : null,
-      protocolState: turn.protocolState ?? null,
-    });
+    const out = (await runGuarded(generate, guard)) ?? templateOut();
+    return okJson(out);
   } catch (error) {
     console.error("Error connecting to vLLM:", error.message);
     if (error.response) {

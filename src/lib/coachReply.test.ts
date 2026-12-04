@@ -735,11 +735,21 @@ describe("Phase One state", () => {
         trigger: "Who am I to evaluate him?",
         coping: "closing the laptop is my shield",
         strength: 90,
+        rule: "if I'm not in control I shouldn't be in this role",
       },
     };
     const yes = advancePhaseOneState({ prior, history: [], userMessage: "YES" });
     expect(yes.handshakeConfirmed).toBe(true);
     expect(yes.handshakeClarify).toBeUndefined();
+
+    const mostly = advancePhaseOneState({ prior, history: [], userMessage: "mostly yes" });
+    expect(mostly.handshakeConfirmed).toBe(true);
+
+    const merged = mergeStateUpdate(
+      { ...mostly, handshakeConfirmed: true },
+      null,
+    );
+    expect(merged.handshakeConfirmed).toBe(true);
 
     const no = advancePhaseOneState({ prior, history: [], userMessage: "No, not quite" });
     expect(no.handshakeClarify).toBe(true);

@@ -616,7 +616,7 @@ function nextMissingElement(captured) {
 
 /** Explicit Reflective Handshake confirmation (summary was just offered). */
 const HANDSHAKE_CONFIRM_RE =
-  /^\s*(yes|yeah|yep|yup|correct|exactly|right|true|sure|ok|okay|agreed)\b|\b(yes|yeah|yep)\b.{0,40}\b(does|it does|that's right|that is right|exactly|capture|sound|fit|move on)\b|\b(that's right|that is right|sounds right|you've got it|spot on|that's it|that captures|that describes|move on)\b/i;
+  /^\s*(yes|yeah|yep|yup|correct|exactly|right|true|sure|ok|okay|agreed|absolutely)\b|\b(mostly|pretty much|more or less|basically|largely)\s+(yes|yeah|yep|right|correct)\b|\b(yes|yeah|yep)\s*,?\s*(mostly|pretty much)?\b|\b(yes|yeah|yep)\b.{0,40}\b(does|it does|that's right|that is right|exactly|capture|sound|fit|move on)\b|\b(that's right|that is right|sounds right|you've got it|spot on|that's it|that captures|that describes|that works|move on)\b/i;
 
 /** Binary gate 0 — map does not fit (Simon Dec 2 weekly: verification reject → clarify, don't reopen Phase One probes). */
 const HANDSHAKE_REJECT_RE =
@@ -803,7 +803,14 @@ function mergeStateUpdate(state, stateUpdate) {
   const captured = { ...fromModel, ...codeCaptured };
   // Recompute asking from merged capture so a sticky element cannot linger after fill.
   const asking = nextMissingElement(captured);
-  return { captured, asking: state?.asking === "summary" ? "summary" : asking };
+  const out = {
+    captured,
+    asking: state?.asking === "summary" || state?.handshakeConfirmed ? "summary" : asking,
+  };
+  // Preserve binary Handshake gate flags — stripping them left the client stuck re-offering summary.
+  if (state?.handshakeConfirmed) out.handshakeConfirmed = true;
+  if (state?.handshakeClarify) out.handshakeClarify = true;
+  return out;
 }
 
 /** Phase One intake turns (map + Reflective Handshake summary) use the JSON contract. */
