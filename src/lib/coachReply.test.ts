@@ -14,6 +14,7 @@ const {
   parseResponseStrength,
   mergeStateUpdate,
   isPhaseOneIntake,
+  isHandshakeMapReady,
   finalizeCoachReply,
   prepareCoachTurn,
   runGuarded,
@@ -350,14 +351,15 @@ describe("rejectReason", () => {
     ).toBeNull();
   });
 
-  it("forces Reflective Handshake when Scenario + Thought + Belief% + Coping are mapped", () => {
+  it("forces Reflective Handshake only after Dual-Pillar map including Downward Arrow", () => {
     const prior = {
-      asking: "belief",
+      asking: "strength",
       captured: {
         situation: "performance evaluation dread at the file",
         trigger: "Who am I to evaluate him?",
         coping: "chest tight, shut laptop, scroll until panic dies down",
         responseStrength: 9,
+        rule: "if I'm not in control I shouldn't be in this role",
       },
     };
     const next = advancePhaseOneState({
@@ -368,6 +370,36 @@ describe("rejectReason", () => {
     });
     expect(next.captured.strength).toBe(90);
     expect(next.asking).toBe("summary");
+    expect(isHandshakeMapReady(next.captured)).toBe(true);
+  });
+
+  it("does not Handshake on Lou opening dump — stays in Phase One structure", () => {
+    const louDump =
+      "Hello, you can call me Lou, That I cannot focus for long amounts of time before getting bored, maybe this means i am not disciplined with 70% conviction. That triggers that reaction with a response strength of 8/10, and I am struggling with focusing on my work, i get distracted by my phone and end up scrolling for 40 minutes. Can you help me with this problem?";
+    const next = advancePhaseOneState({
+      prior: null,
+      history: [],
+      userMessage: louDump,
+    });
+    expect(next.asking).not.toBe("summary");
+    expect(isHandshakeMapReady(next.captured)).toBe(false);
+    expect(String(next.captured.situation || "")).not.toMatch(/Hello/i);
+    expect(next.captured.situation).toBeTruthy();
+    // Model inventing a full map from the same blob must not unlock Handshake either.
+    const merged = mergeStateUpdate(next, {
+      captured: {
+        situation: louDump,
+        trigger: louDump,
+        rule: louDump,
+        coping: louDump,
+        strength: 70,
+        responseStrength: 8,
+      },
+    });
+    expect(merged.asking).not.toBe("summary");
+    expect(isHandshakeMapReady(merged.captured)).toBe(false);
+    const draft = templatedReply({ element: "summary", captured: merged.captured });
+    expect(draft).not.toMatch(/When you Hello/i);
   });
 
   it("allows step language outside intake (goal ladders)", () => {
@@ -676,7 +708,7 @@ describe("Phase One state", () => {
     ).toBeNull();
   });
 
-  it("forces Handshake when Scenario + Thought + Belief% + Coping are ready", () => {
+  it("does not Handshake without Downward Arrow even if Belief% + Coping exist", () => {
     const next = advancePhaseOneState({
       prior: {
         asking: "strength",
@@ -691,7 +723,8 @@ describe("Phase One state", () => {
       userMessage: "85 to 90 percent — that thought feels undeniable",
     });
     expect(next.captured.strength).toBe(85);
-    expect(next.asking).toBe("summary");
+    expect(next.asking).toBe("rule");
+    expect(isHandshakeMapReady(next.captured)).toBe(false);
   });
 
   it("binary Handshake gate: YES locks Phase Two; NO asks one clarify", () => {

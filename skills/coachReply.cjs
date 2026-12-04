@@ -542,26 +542,76 @@ function hasHotThought(captured = {}) {
   );
 }
 
+/** Strip hello / name intros so they never become the "When you …" situation slot. */
+function stripRapportPrefix(text) {
+  return String(text || "")
+    .replace(/^\s*(hi|hello|hey|hiya)[,!.\s-]*/i, "")
+    .replace(/^\s*(you can call me|call me|my name is|i'm|i am)\s+[\w'-]+[,!.\s-]*/i, "")
+    .trim();
+}
+
+/** Short situation snippet from an opening dump — stop before ratings / help-asks. */
+function extractSituationSnippet(text) {
+  const cleaned = stripRapportPrefix(text);
+  if (!cleaned) return "";
+  const cut = cleaned.split(
+    /\b\d{1,3}\s*%|\b\d{1,2}\s*\/\s*10\b|\bconviction\b|\bresponse strength\b|\bcan you help\b/i,
+  )[0];
+  return (cut || cleaned).trim().slice(0, 180);
+}
+
+function normSlot(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+}
+
+/** True when situation / thought / coping are real separate map pieces — not one pasted dump. */
+function slotsAreDistinct(captured = {}) {
+  const s = normSlot(captured.situation);
+  const t = normSlot(captured.rule || captured.belief || captured.trigger);
+  const c = normSlot(captured.coping);
+  if (!s || !t || !c) return false;
+  if (s === t || s === c || t === c) return false;
+  // Same opening blob reused across slots (Lou Dec 4 regression).
+  if (s.length >= 50 && t.length >= 50 && (s.includes(t.slice(0, 48)) || t.includes(s.slice(0, 48)))) {
+    return false;
+  }
+  if (s.length >= 50 && c.length >= 50 && (s.includes(c.slice(0, 48)) || c.includes(s.slice(0, 48)))) {
+    return false;
+  }
+  return true;
+}
+
 /**
- * Simon Dec 2 automated Handshake trigger:
- * Scenario + Hot Thought + Belief Strength + Coping → force Reflective Handshake
- * (even if responseStrength / rule / belief slots still empty).
+ * Reflective Handshake only after Dual-Pillar structure is in place:
+ * situation + hot thought + Downward Arrow (rule) + coping + Belief Strength,
+ * with distinct slots (never one opening dump pasted into every field).
  */
 function isHandshakeMapReady(captured = {}) {
   return !!(
     typeof captured.situation === "string" &&
     captured.situation.trim() &&
-    hasHotThought(captured) &&
+    typeof captured.trigger === "string" &&
+    captured.trigger.trim() &&
+    typeof captured.rule === "string" &&
+    captured.rule.trim() &&
     typeof captured.strength === "number" &&
     captured.strength >= 0 &&
     typeof captured.coping === "string" &&
-    captured.coping.trim()
+    captured.coping.trim() &&
+    slotsAreDistinct(captured)
   );
 }
 
 function nextMissingElement(captured) {
   if (isHandshakeMapReady(captured)) return "summary";
-  return PHASE_ONE_ELEMENTS.find((el) => captured[el] === undefined) ?? "summary";
+  const missing = PHASE_ONE_ELEMENTS.find((el) => captured[el] === undefined);
+  if (missing) return missing;
+  // Every slot has text but it is not a real Dual-Pillar map yet — keep mapping vertically.
+  return "rule";
 }
 
 /** Explicit Reflective Handshake confirmation (summary was just offered). */
@@ -650,11 +700,7 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
       captured[asking] = "(already covered — user asked not to repeat)";
     }
     captured = cleanCaptured(captured);
-    // Enough of the map is in — jump to Reflective Handshake instead of one-by-one forever.
-    const filled = Object.keys(captured).length;
-    if (filled >= 4) {
-      return { captured, asking: "summary" };
-    }
+    // Only jump to Handshake when Dual-Pillar structure is actually ready — not on raw fill count.
     return { captured, asking: nextMissingElement(captured) };
   }
 
@@ -674,33 +720,47 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
     return { captured, asking: nextMissingElement(captured) === "summary" ? "summary" : asking };
   }
 
+  // Opening dump: capture a clean situation snippet only — do not paste the whole
+  // greeting+metrics blob into trigger/coping or jump to Handshake (Lou Dec 4).
+  const isEarlyMap =
+    !asking || asking === "situation" || Object.keys(captured).length === 0;
+  if (isEarlyMap && captured.situation === undefined && answer.split(/\s+/).length >= 8) {
+    const snippet = extractSituationSnippet(answer);
+    if (snippet) captured.situation = snippet;
+  }
+
   record(asking, answer);
   if (captured.situation === undefined && answer.split(/\s+/).length >= 12) {
-    captured.situation = answer.slice(0, 300);
+    captured.situation = extractSituationSnippet(answer) || answer.slice(0, 180);
   }
   // Rich trigger answers often already include body + coping (Tim/Simon eval case).
+  // Never auto-copy the same opening dump into coping while still on situation.
   if (
-    (asking === "trigger" || asking === "situation") &&
+    asking === "trigger" &&
     captured.coping === undefined &&
     /\b(chest|stomach|breath|tight|knot|dread|panic|scroll|phone|laptop|avoid|shut)\b/i.test(answer)
   ) {
-    captured.coping = answer.slice(0, 300);
-  }
-  // Same turn may also give Response Strength ("9 out of 10 panic").
-  if (captured.responseStrength === undefined) {
-    const rs = parseResponseStrength(answer);
-    if (rs !== null && /\b(panic|dread|intense|distress|anxiety|\/\s*10|out of\s*10)\b/i.test(answer)) {
-      captured.responseStrength = rs;
+    const copingText = extractSituationSnippet(answer) || answer.slice(0, 180);
+    if (normSlot(copingText) !== normSlot(captured.situation)) {
+      captured.coping = copingText;
     }
   }
-  // Belief Strength often arrives mid-map ("85–90% conviction") while asking ≠ strength.
-  if (captured.strength === undefined) {
-    const n = parseStrength(answer);
-    if (
-      n !== null &&
-      /\b(conviction|believe|belief|percent|per cent|%|\/\s*100|out of 100|undeniable)\b/i.test(answer)
-    ) {
-      captured.strength = n;
+  // Mid-map only: vacuum Response / Belief Strength from richer answers — not from the first dump.
+  if (!isEarlyMap) {
+    if (captured.responseStrength === undefined) {
+      const rs = parseResponseStrength(answer);
+      if (rs !== null && /\b(panic|dread|intense|distress|anxiety|\/\s*10|out of\s*10)\b/i.test(answer)) {
+        captured.responseStrength = rs;
+      }
+    }
+    if (captured.strength === undefined) {
+      const n = parseStrength(answer);
+      if (
+        n !== null &&
+        /\b(conviction|believe|belief|percent|per cent|%|\/\s*100|out of 100|undeniable)\b/i.test(answer)
+      ) {
+        captured.strength = n;
+      }
     }
   }
 
@@ -708,10 +768,39 @@ function advancePhaseOneState({ prior, history = [], userMessage = "", presentin
   return { captured, asking: nextMissingElement(captured) };
 }
 
+/** Drop model slot fills that are just the opening dump pasted again (Lou Dec 4). */
+function sanitizeModelCaptured(fromModel, codeCaptured) {
+  const out = { ...fromModel };
+  const situation = String(codeCaptured.situation || out.situation || "");
+  const sitNorm = normSlot(situation);
+  for (const key of ["trigger", "rule", "belief", "coping"]) {
+    if (codeCaptured[key] !== undefined) continue;
+    const slot = out[key];
+    if (typeof slot !== "string" || !sitNorm) continue;
+    const slotNorm = normSlot(slot);
+    if (
+      !slotNorm ||
+      slotNorm === sitNorm ||
+      (sitNorm.length >= 40 && slotNorm.includes(sitNorm.slice(0, 48))) ||
+      (slotNorm.length >= 40 && sitNorm.includes(slotNorm.slice(0, 48)))
+    ) {
+      delete out[key];
+    }
+  }
+  // First map turn: never vacuum Belief/Response Strength from model inventing a full map.
+  const codeFilled = Object.keys(codeCaptured).filter((k) => codeCaptured[k] !== undefined).length;
+  if (codeFilled <= 1 && !codeCaptured.rule && !codeCaptured.trigger) {
+    delete out.strength;
+    delete out.responseStrength;
+  }
+  return out;
+}
+
 /** Merges model-extracted elements into the code state without overwriting what code captured. */
 function mergeStateUpdate(state, stateUpdate) {
-  const fromModel = cleanCaptured(stateUpdate?.captured);
-  const captured = { ...fromModel, ...cleanCaptured(state?.captured) };
+  const codeCaptured = cleanCaptured(state?.captured);
+  const fromModel = sanitizeModelCaptured(cleanCaptured(stateUpdate?.captured), codeCaptured);
+  const captured = { ...fromModel, ...codeCaptured };
   // Recompute asking from merged capture so a sticky element cannot linger after fill.
   const asking = nextMissingElement(captured);
   return { captured, asking: state?.asking === "summary" ? "summary" : asking };
@@ -744,8 +833,27 @@ const ELEMENT_ASK = {
 
 function buildHandshakeDraft(captured = {}) {
   const thought = captured.rule || captured.belief || captured.trigger;
-  const situation = captured.situation || "that moment";
-  if (thought && (captured.coping || captured.responseStrength != null || captured.strength != null)) {
+  const situation =
+    extractSituationSnippet(captured.situation || "") ||
+    stripRapportPrefix(captured.situation || "") ||
+    "that moment";
+  const copingClean = stripRapportPrefix(captured.coping || "").slice(0, 120);
+  // Refuse the Lou-style garbage draft when slots are still the same pasted dump.
+  if (!slotsAreDistinct({ ...captured, situation, coping: copingClean || captured.coping })) {
+    const bits = [];
+    if (situation && situation !== "that moment") bits.push(`the situation is ${situation}`);
+    if (thought) bits.push(`the thought that shows up is "${String(thought).slice(0, 120)}"`);
+    if (copingClean) bits.push(`you respond by ${copingClean}`);
+    if (typeof captured.responseStrength === "number") {
+      bits.push(`that reaction hits around ${captured.responseStrength}/10`);
+    }
+    if (typeof captured.strength === "number" && captured.strength >= 10) {
+      bits.push(`you rate that belief around ${captured.strength}/100`);
+    }
+    if (!bits.length) return "I've been mapping what you shared about this problem.";
+    return `Here's what I'm hearing: ${bits.join("; ")}.`;
+  }
+  if (thought && (copingClean || captured.responseStrength != null || captured.strength != null)) {
     const beliefBit =
       typeof captured.strength === "number" && captured.strength >= 10
         ? ` with ${captured.strength}% conviction`
@@ -754,8 +862,8 @@ function buildHandshakeDraft(captured = {}) {
       typeof captured.responseStrength === "number"
         ? ` with a response strength of ${captured.responseStrength}/10`
         : "";
-    const copingBit = captured.coping ? `, and ${captured.coping} becomes your way to escape that panic` : "";
-    const somaHint = captured.coping ? "that reaction" : "intense distress";
+    const copingBit = copingClean ? `, and ${copingClean} becomes your way to escape that panic` : "";
+    const somaHint = copingClean ? "that reaction" : "intense distress";
     return `When you ${String(situation).slice(0, 120)}, your mind tells you ${String(thought).slice(0, 160)}${beliefBit}. That triggers ${somaHint}${responseBit}${copingBit}.`;
   }
   const bits = [];
@@ -830,7 +938,7 @@ Hard rules for this reply:
 - If coping/feelings/body are already known and you are deepening thoughts or rules/beliefs: do NOT reopen "how do you feel?" — brief "still feel the same?" is OK, then advance.
 - Do not jump to core beliefs before situation, thought, emotion/body, and behaviour are on the table.
 - If asking about trigger/thought and none is known yet: gather THEIR first thought — once named, never re-ask it; deepen meaning next.
-- When Scenario + Hot Thought + Belief Strength + Coping are already mapped: deliver Reflective Handshake now — do not keep probing.
+- When Scenario + Hot Thought + Downward Arrow (rule) + Belief Strength + Coping are mapped as distinct slots: deliver Reflective Handshake now — do not keep probing. Never Handshake from one opening dump.
 - Never invent a Tim scenario, panic-button framing, stock training story, or workplace facts they did not say.
 - HARD BAN: inventing tactics or role-reversals the user did not raise (e.g. "what if you let them lead the conversation", "step back and let them take over"). Stay on the situation they named (e.g. delivering the evaluation / their dread at the file).
 - HARD BAN: goals, shared goals, feedback goals, ladders, target outcomes — Reflective Handshake is not done yet.

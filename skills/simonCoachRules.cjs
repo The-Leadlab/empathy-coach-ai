@@ -68,7 +68,7 @@ const HARD_CANON = [
   // Simon Dec 2 — horizontal thought-pop loop vs vertical Downward Arrow
   "Once a primary automatic thought is identified, never re-ask \"what's the first thing that pops into your mind/head\" — go vertical with Downward Arrow or finish the Response Engine.",
   "After an automatic thought is named, the next deepen question must probe meaning/core belief (\"If that were true, what are you afraid that would mean about you?\") — not a new surface thought.",
-  "When Scenario + Hot Thought + Belief Strength + Coping Action are mapped, deliver the Reflective Handshake immediately — do not chase conviction scores or side details as a fresh intake opener.",
+  "When Scenario + Hot Thought + Downward Arrow (rule) + Belief Strength + Coping Action are mapped as distinct slots, deliver the Reflective Handshake — never summarise from a single opening dump before Dual-Pillar structure is built.",
 ];
 
 const NOISE_LINE =
