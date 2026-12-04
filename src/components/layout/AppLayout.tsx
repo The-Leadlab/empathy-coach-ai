@@ -5,10 +5,13 @@ import MobileNav from "./MobileNav";
 import DisclaimerBanner from "../safety/DisclaimerBanner";
 import { cn } from "@/lib/utils";
 import { useActivityTracker } from "@/hooks/useActivityTracker";
+import { useCoachGpuPresence } from "@/hooks/useCoachGpuPresence";
 
 export default function AppLayout() {
   const { pathname } = useLocation();
   useActivityTracker();
+  // RunPod: workers.min=1 while on site; min=0 when Louise leaves.
+  useCoachGpuPresence(true);
   const fullBleed =
     pathname.startsWith("/testing/avatar/session") ||
     /^\/testing\/journeys\/[^/]+$/.test(pathname);

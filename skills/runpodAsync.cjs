@@ -191,6 +191,42 @@ async function ensureRunPodWarm(endpointId, apiKey) {
   );
 }
 
+/**
+ * Presence-driven scale: PATCH workers.min on the control plane (api.runpod.io).
+ * min=1 while someone is on the site; min=0 when they leave so the endpoint can drain.
+ */
+async function setRunPodWorkersMin(endpointId, apiKey, min, timeoutMs = 12000) {
+  if (!endpointId || !apiKey?.trim()) return false;
+  const n = Math.max(0, Math.min(1, Number(min) || 0));
+  const url = `https://api.runpod.io/v2/serverless/${endpointId}`;
+  const res = await fetch(url, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey.trim()}`,
+    },
+    body: JSON.stringify({ workers: { min: n } }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    console.warn(`RunPod set workers.min=${n} failed:`, res.status, text.slice(0, 200));
+    return false;
+  }
+  return true;
+}
+
+/** Site open: hold one warm worker + kick cold start if needed. */
+async function presenceWarmRunPod(endpointId, apiKey) {
+  await setRunPodWorkersMin(endpointId, apiKey, 1);
+  return ensureRunPodWarm(endpointId, apiKey);
+}
+
+/** Site leave: drop forced warm worker so idle timeout can scale to zero. */
+async function presenceCoolRunPod(endpointId, apiKey) {
+  return setRunPodWorkersMin(endpointId, apiKey, 0);
+}
+
 module.exports = {
   parseRunPodEndpointId,
   runPodApiBase,
@@ -204,4 +240,7 @@ module.exports = {
   getRunPodHealth,
   countLiveWorkers,
   ensureRunPodWarm,
+  setRunPodWorkersMin,
+  presenceWarmRunPod,
+  presenceCoolRunPod,
 };

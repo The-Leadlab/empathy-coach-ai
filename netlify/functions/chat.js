@@ -33,6 +33,8 @@ const {
   getRunPodHealth,
   countLiveWorkers,
   ensureRunPodWarm,
+  presenceWarmRunPod,
+  presenceCoolRunPod,
 } = require("../../skills/runpodAsync.cjs");
 const {
   fallbackConfigured,
@@ -389,7 +391,40 @@ exports.handler = async (event) => {
     }
   }
 
-  // Journey open / sign-in path: scale min=0 worker before the user types (no chat text).
+  // Site leave: drop workers.min → 0 so the GPU can scale to zero (Louise presence).
+  if (body?.mode === "cool") {
+    if (coachLlmProvider() === "vault" || !apiKey?.trim() || !endpointId || !useRunPodAsync(url)) {
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cooling: false, skipped: true, reason: "runpod_not_configured" }),
+      };
+    }
+    try {
+      const ok = await presenceCoolRunPod(endpointId, apiKey);
+      console.log("RunPod presence cool workers.min=0:", ok, body?.reason || "");
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cooling: true,
+          workersMin: 0,
+          ok,
+          provider: "runpod",
+          reason: body?.reason || null,
+        }),
+      };
+    } catch (err) {
+      console.warn("RunPod cool mode failed:", err.message);
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cooling: false, error: "cool_failed" }),
+      };
+    }
+  }
+
+  // Site open / journey: workers.min=1 + warm kick before the user types.
   if (body?.mode === "warm") {
     if (coachLlmProvider() === "vault" || !apiKey?.trim() || !endpointId || !useRunPodAsync(url)) {
       return {
@@ -405,21 +440,32 @@ exports.handler = async (event) => {
       } catch (_) {
         /* health optional */
       }
+      const jobId = await presenceWarmRunPod(endpointId, apiKey);
+      console.log(
+        "RunPod presence warm workers.min=1:",
+        jobId || (workersUp ? "(already live)" : "(queued/skip)"),
+        body?.reason || "",
+      );
       if (workersUp) {
         return {
           statusCode: 200,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ warming: false, alreadyWarm: true, provider: "runpod" }),
+          body: JSON.stringify({
+            warming: false,
+            alreadyWarm: true,
+            workersMin: 1,
+            provider: "runpod",
+            reason: body?.reason || null,
+          }),
         };
       }
-      const jobId = await ensureRunPodWarm(endpointId, apiKey);
-      console.log("RunPod journey warm kick:", jobId || "(already queued)", body?.reason || "");
       return {
         statusCode: 200,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           warming: true,
           jobId: jobId || null,
+          workersMin: 1,
           provider: "runpod",
           reason: body?.reason || null,
         }),
